@@ -216,7 +216,9 @@ async function renderCredentials() {
     }
     const err = c.error ? `<p class="hint" style="color:var(--danger)">${esc(c.error)}</p>` : "";
     body.innerHTML = `
-      <p class="hint">已配置凭据${c.account_id ? ` · Account ID：<code>${esc(c.account_id)}</code>` : ""}${c.token_tail ? ` · Token 尾号 <code>…${esc(c.token_tail)}</code>` : ""}</p>
+      <p class="hint">已配置凭据</p>
+      ${c.account_id ? `<p class="hint">Account ID：<code>${esc(c.account_id)}</code></p>` : ""}
+      ${c.token_tail ? `<p class="hint">Token 尾号：<code>…${esc(c.token_tail)}</code></p>` : ""}
       ${err}
       <p class="hint">API Token 保存在本地并已加密；导出备份不包含凭据。</p>
       <p class="hint">需要回顾创建步骤？<button type="button" class="doc-link" id="link-cred-guide-2">看图文教程</button></p>
@@ -722,7 +724,7 @@ function renderThemeSwatches() {
   const box = $("#theme-swatches");
   box.innerHTML = THEME_PRESETS.map(c =>
     `<button type="button" class="sw${appearanceState.color === c || (!appearanceState.color && c === DEFAULT_ACCENT) ? " on" : ""}" data-color="${c}" style="background:${c}" aria-label="主题色 ${c}"></button>`
-  ).join("") + `<button type="button" class="sw-custom${THEME_PRESETS.includes(appearanceState.color) || !appearanceState.color ? "" : " on"}">自定义</button>`;
+  ).join("") + `<button type="button" class="sw-custom${THEME_PRESETS.includes(appearanceState.color) || !appearanceState.color ? "" : " on"}" title="自定义主题色（在下方输入色值）" aria-label="自定义主题色">+</button>`;
   $all("#theme-swatches .sw").forEach(b => b.onclick = () => {
     appearanceState.color = b.dataset.color;
     applyTheme(b.dataset.color);
