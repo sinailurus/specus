@@ -93,74 +93,71 @@ def _restore_db(db_bytes: bytes) -> dict:
         with open(tmp.name, "wb") as f:
             f.write(db_bytes)
         tmp.close()
-        src = sqlite3.connect(tmp.name)
-        src.row_factory = sqlite3.Row
         try:
+            src = sqlite3.connect(tmp.name)
+            src.row_factory = sqlite3.Row
             tables = {r[0] for r in src.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'")}
-            if not {"settings", "routes"} <= tables:
-                raise ValueError("备份包数据库结构不符（缺少核心表）")
+        except sqlite3.DatabaseError:
+            raise ValueError("备份包数据库不是有效的 SQLite 文件") from None
+        if not {"settings", "routes"} <= tables:
+            raise ValueError("备份包数据库结构不符（缺少核心表）")
+        src_routes = [dict(r) for r in src.execute("SELECT * FROM routes")]
+        src_states = []
+        if "connector_state" in tables:
+            src_states = [dict(r) for r in src.execute("SELECT * FROM connector_state")]
+        src_settings = src.execute("SELECT key, value FROM settings").fetchall()
+        src_creds = []
+        if "credentials" in tables:
+            src_creds = [dict(r) for r in src.execute("SELECT * FROM credentials")]
 
-            src_routes = []
-            if "routes" in tables:
-                src_routes = [dict(r) for r in src.execute("SELECT * FROM routes")]
-            src_states = []
-            if "connector_state" in tables:
-                src_states = [dict(r) for r in src.execute("SELECT * FROM connector_state")]
-            src_settings = src.execute("SELECT key, value FROM settings").fetchall()
-            src_creds = []
-            if "credentials" in tables:
-                src_creds = [dict(r) for r in src.execute("SELECT * FROM credentials")]
-
-            from .db import db
-            restored_creds = dropped_creds = 0
-            with db() as conn:
-                dst_cols = [r[1] for r in conn.execute("PRAGMA table_info(routes)")]
-                common = [c for c in dst_cols if c in src_routes[0].keys()] if src_routes else []
-                conn.execute("DELETE FROM routes")
-                for row in src_routes:
-                    cols = [c for c in row.keys() if c in dst_cols]
-                    ph = ",".join("?" * len(cols))
-                    conn.execute(
-                        f"INSERT INTO routes ({','.join(cols)}) VALUES ({ph})",
-                        [row[c] for c in cols])
-                conn.execute("DELETE FROM connector_state")
-                for row in src_states:
-                    cols = [c for c in row.keys() if c in [r[1] for r in
-                            conn.execute("PRAGMA table_info(connector_state)")]]
-                    ph = ",".join("?" * len(cols))
-                    conn.execute(
-                        f"INSERT INTO connector_state ({','.join(cols)}) VALUES ({ph})",
-                        [row[c] for c in cols])
-                for srow in src_settings:
-                    conn.execute(
-                        "INSERT INTO settings(key, value) VALUES(?, ?) "
-                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                        (srow["key"], srow["value"]),
-                    )
-                conn.execute("DELETE FROM credentials")
-                from . import secrets as creds
-                for row in src_creds:
-                    try:
-                        creds.decrypt(row["enc_value"])
-                    except ValueError:
-                        dropped_creds += 1
-                        continue
-                    cols = [c for c in row.keys() if c in
-                            [r[1] for r in conn.execute("PRAGMA table_info(credentials)")]]
-                    ph = ",".join("?" * len(cols))
-                    conn.execute(
-                        f"INSERT INTO credentials ({','.join(cols)}) VALUES ({ph})",
-                        [row[c] for c in cols])
-                    restored_creds += 1
-            return {
-                "routes": len(src_routes),
-                "settings": len(src_settings),
-                "credentials_restored": restored_creds,
-                "credentials_dropped": dropped_creds,
-            }
-        finally:
-            src.close()
+        from .db import db
+        restored_creds = dropped_creds = 0
+        with db() as conn:
+            dst_cols = [r[1] for r in conn.execute("PRAGMA table_info(routes)")]
+            conn.execute("DELETE FROM routes")
+            for row in src_routes:
+                cols = [c for c in row.keys() if c in dst_cols]
+                ph = ",".join("?" * len(cols))
+                conn.execute(
+                    f"INSERT INTO routes ({','.join(cols)}) VALUES ({ph})",
+                    [row[c] for c in cols])
+            conn.execute("DELETE FROM connector_state")
+            for row in src_states:
+                cols = [c for c in row.keys() if c in [r[1] for r in
+                        conn.execute("PRAGMA table_info(connector_state)")]]
+                ph = ",".join("?" * len(cols))
+                conn.execute(
+                    f"INSERT INTO connector_state ({','.join(cols)}) VALUES ({ph})",
+                    [row[c] for c in cols])
+            for srow in src_settings:
+                conn.execute(
+                    "INSERT INTO settings(key, value) VALUES(?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (srow["key"], srow["value"]),
+                )
+            conn.execute("DELETE FROM credentials")
+            from . import secrets as creds
+            for row in src_creds:
+                try:
+                    creds.decrypt(row["enc_value"])
+                except ValueError:
+                    dropped_creds += 1
+                    continue
+                cols = [c for c in row.keys() if c in
+                        [r[1] for r in conn.execute("PRAGMA table_info(credentials)")]]
+                ph = ",".join("?" * len(cols))
+                conn.execute(
+                    f"INSERT INTO credentials ({','.join(cols)}) VALUES ({ph})",
+                    [row[c] for c in cols])
+                restored_creds += 1
+        src.close()
+        return {
+            "routes": len(src_routes),
+            "settings": len(src_settings),
+            "credentials_restored": restored_creds,
+            "credentials_dropped": dropped_creds,
+        }
     finally:
         try:
             os.unlink(tmp.name)
