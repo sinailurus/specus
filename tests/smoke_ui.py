@@ -83,6 +83,7 @@ try:
         # 抢填会被异步重渲染替换节点丢值（表现为 400 必填误报，曾长期偶发）。
         with page.expect_response("**/api/credentials", timeout=8000):
             page.click('.nav-btn[data-view="credentials"]')
+        page.wait_for_timeout(300)  # 响应到达 ≠ 渲染完成：留出 innerHTML 重渲染窗口
         page.fill("#cred-account", "acct-1")
         page.fill("#cred-token", "user-api-token")
         page.click("#cred-save")
@@ -196,6 +197,25 @@ try:
         page.click("#set-save")
         page.wait_for_selector("text=已保存", timeout=5000)
         check("设置保存反馈", True)
+
+        # 外观面板：三档布局导航 + 主题色实时预览 + 背景预设
+        check("设置分区导航渲染", page.is_visible(".settings-nav")
+              and page.locator(".settings-nav a").count() == 5)
+        default_accent = page.evaluate(
+            "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
+        page.click('#theme-swatches .sw[data-color="#4F8EF7"]')
+        page.wait_for_timeout(150)
+        themed = page.evaluate(
+            "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
+        check("主题色点击实时生效", themed == "#4F8EF7" and themed != default_accent,
+              f"{default_accent} → {themed}")
+        page.click('#bg-presets .preset-swatch[data-preset="preset:aurora"]')
+        check("背景预设选中态", "on" in page.get_attribute(
+            '#bg-presets .preset-swatch[data-preset="preset:aurora"]', "class"))
+        page.click("#appearance-save")
+        page.wait_for_selector("#appearance-msg:not([hidden])", timeout=5000)
+        check("外观保存反馈", True)
+        page.click('#theme-swatches .sw[data-color="#F6821F"]')  # 还原主题橙
         page.screenshot(path=f"{OUT}/ui-settings.png")
 
         # 导出需二次确认（真机反馈 2026-12-01：不能点了就下载）
@@ -206,7 +226,7 @@ try:
         page.wait_for_timeout(300)
         check("取消后未触发下载", page.inner_text("#bk-msg").strip() == "")
 
-        check("console 零报错", not errors, "; ".join(errors[:3]))
+        check("console 零报错", not errors, "; ".join(errors[:3]) + " | bad: " + "; ".join(bad[:6]))
         browser.close()
 finally:
     os.killpg(os.getpgid(proc.pid), 15)

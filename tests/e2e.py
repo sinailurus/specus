@@ -236,6 +236,55 @@ def main():
         code, d = c.req("GET", "/api/settings")
         check("设置回读", d.get("auto_start") == "1" and d.get("edge_ip_version") == "4")
 
+        # ---- 外观与登录页设置 ----
+        code, _ = c.req("GET", "/api/login-appearance")
+        check("登录页外观公开可读", code == 200)
+        code, d = c.req("PUT", "/api/login-appearance",
+                        {"login_title": "我的面板", "login_welcome": "欢迎回家",
+                         "login_bg": "preset:aurora", "login_mask": 40})
+        check("保存登录页外观", code == 200)
+        code, d = c.req("GET", "/api/login-appearance")
+        check("登录页外观落库", d.get("login_title") == "我的面板"
+              and d.get("login_bg") == "preset:aurora" and d.get("login_mask") == "40")
+        code, d = c.req("PUT", "/api/login-appearance", {"login_bg": "preset:nope"})
+        check("非法登录背景 400", code == 400)
+        anon = Client()
+        code, _ = anon.req("GET", "/api/appearance")
+        check("主应用外观未登录 401", code == 401)
+        code, _ = anon.req("PUT", "/api/login-appearance", {"login_title": "x"})
+        check("登录页外观未登录 401", code == 401)
+        code, d = c.req("GET", "/api/appearance")
+        check("主应用外观默认值", code == 200 and d.get("bg_mask") == "35")
+        code, d = c.req("PUT", "/api/appearance",
+                        {"theme_color": "#4F8EF7", "bg_preset": "preset:sunset",
+                         "bg_mask": 50})
+        check("保存主应用外观", code == 200)
+        code, d = c.req("GET", "/api/appearance")
+        check("主题色落库", d.get("theme_color") == "#4F8EF7"
+              and d.get("bg_preset") == "preset:sunset")
+        code, d = c.req("PUT", "/api/appearance", {"theme_color": "red"})
+        check("非法主题色 400", code == 400)
+        code, d = c.req("PUT", "/api/appearance", {"bg_mask": 200})
+        check("非法遮罩 400", code == 400)
+        code, d = c.req("GET", "/api/bg-image/main")
+        check("无自定义背景 404", code == 404)
+        fake_jpeg = "data:image/jpeg;base64," + base64.b64encode(
+            b"\xff\xd8\xff\xe0" + b"\x00" * 64).decode()
+        code, d = c.req("POST", "/api/appearance/upload-bg",
+                        {"scope": "main", "data": fake_jpeg})
+        check("上传自定义背景", code == 200)
+        code, d = c.req("GET", "/api/bg-image/main", raw_body=b"")
+        check("自定义背景可读", code == 200 and d["raw"][:2] == b"\xff\xd8")
+        code, d = c.req("POST", "/api/appearance/upload-bg",
+                        {"scope": "main", "data": "data:image/png;base64,iVBORw0KGgo="})
+        check("非 JPEG dataURL 400", code == 400)
+        code, d = c.req("POST", "/api/appearance/upload-bg",
+                        {"scope": "login", "data": fake_jpeg})
+        check("上传登录页背景", code == 200)
+        anon2 = Client()
+        code, d = anon2.req("GET", "/api/bg-image/login", raw_body=b"")
+        check("登录背景公开可读", code == 200 and d["raw"][:2] == b"\xff\xd8")
+
         # ---- 导入导出 ----
         import io
         import zipfile

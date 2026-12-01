@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.14"
+APP_VERSION = "0.4.0-beta.15"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -558,6 +558,123 @@ def settings_put(request: Request, body: dict):
                                     detail=f"{key} 只接受 {' / '.join(allowed)}")
             set_setting(conn, key, value)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- 外观
+
+BG_PRESETS = {"", "preset:aurora", "preset:candy", "preset:sunset", "custom"}
+BG_DIR_NAME = "bg"
+_BG_FILES = {"main": "bg-main.jpg", "login": "bg-login.jpg"}
+_HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _read_appearance(conn, keys: dict) -> dict:
+    return {k: get_setting(conn, k, d) for k, d in keys.items()}
+
+
+def _bg_path(scope: str) -> str:
+    from .db import DATA_DIR
+    return os.path.join(DATA_DIR, BG_DIR_NAME, _BG_FILES[scope])
+
+
+@app.get("/api/appearance")
+def appearance_get(request: Request):
+    """主应用外观（登录后可见）。theme_color 空串 = 默认主题橙。"""
+    require_auth(request)
+    with db() as conn:
+        data = _read_appearance(conn, {"theme_color": "", "bg_preset": "", "bg_mask": "35"})
+    data["has_custom_bg"] = os.path.exists(_bg_path("main"))
+    return data
+
+
+@app.put("/api/appearance")
+def appearance_put(request: Request, body: dict):
+    require_auth(request)
+    if "theme_color" in body and body["theme_color"] and not _HEX_RE.match(body["theme_color"]):
+        raise HTTPException(status_code=400, detail="主题色格式应为 #RRGGBB")
+    if "bg_preset" in body and body["bg_preset"] not in BG_PRESETS:
+        raise HTTPException(status_code=400, detail="未知的背景预设")
+    if "bg_mask" in body:
+        try:
+            if not 0 <= int(body["bg_mask"]) <= 85:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="遮罩浓度应为 0-85 的整数")
+    with db() as conn:
+        for key, value in body.items():
+            if key in ("theme_color", "bg_preset", "bg_mask"):
+                set_setting(conn, key, str(value))
+    return {"ok": True}
+
+
+@app.get("/api/login-appearance")
+def login_appearance_get():
+    """登录页外观：登录前公开可见（仅标题/欢迎语/背景，无敏感信息）。"""
+    with db() as conn:
+        data = _read_appearance(conn, {"login_title": "", "login_welcome": "",
+                                       "login_bg": "", "login_mask": "45"})
+    data["has_custom_bg"] = os.path.exists(_bg_path("login"))
+    return data
+
+
+@app.put("/api/login-appearance")
+def login_appearance_put(request: Request, body: dict):
+    require_auth(request)
+    if "login_bg" in body and body["login_bg"] not in BG_PRESETS | {"none"}:
+        raise HTTPException(status_code=400, detail="未知的登录页背景")
+    if "login_mask" in body:
+        try:
+            if not 0 <= int(body["login_mask"]) <= 85:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="遮罩浓度应为 0-85 的整数")
+    with db() as conn:
+        for key, value in body.items():
+            if key in ("login_title", "login_welcome", "login_bg", "login_mask"):
+                set_setting(conn, key, str(value))
+    return {"ok": True}
+
+
+@app.post("/api/appearance/upload-bg")
+def appearance_upload_bg(request: Request, body: dict):
+    """上传自定义背景图（前端已压缩为 JPEG dataURL）。scope: main / login。"""
+    require_auth(request)
+    scope = body.get("scope")
+    if scope not in _BG_FILES:
+        raise HTTPException(status_code=400, detail="scope 只接受 main / login")
+    data_url = body.get("data") or ""
+    if not data_url.startswith("data:image/jpeg;base64,"):
+        raise HTTPException(status_code=400, detail="背景图应为 JPEG dataURL（前端压缩后上传）")
+    import base64
+    try:
+        raw = base64.b64decode(data_url.split(",", 1)[1])
+    except Exception:
+        raise HTTPException(status_code=400, detail="背景图数据解码失败")
+    if not raw.startswith(b"\xff\xd8"):
+        raise HTTPException(status_code=400, detail="背景图数据不是合法 JPEG")
+    if len(raw) > 6 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="背景图过大（压缩后应 ≤6MB）")
+    path = _bg_path(scope)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(raw)
+    return {"ok": True}
+
+
+@app.get("/api/bg-image/{scope}")
+def bg_image_get(scope: str, request: Request):
+    """自定义背景图。main 需登录；login 登录前公开（设置页已警示隐私）。"""
+    if scope not in _BG_FILES:
+        raise HTTPException(status_code=404, detail="未知 scope")
+    if scope == "main":
+        require_auth(request)
+    path = _bg_path(scope)
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="未设置自定义背景")
+    with open(path, "rb") as f:
+        content = f.read()
+    return Response(content=content, media_type="image/jpeg",
+                    headers={"Cache-Control": "no-cache"})
 
 
 # ---------------------------------------------------------------- 数据备份
