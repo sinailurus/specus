@@ -1,0 +1,32 @@
+name: image-tar
+
+# GHCR 大层回源偶发故障时的备用分发：镜像导出 tar.gz 挂到预发布 Release
+# NAS 侧恢复：docker load -i specus-amd64.tar.gz
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export-tar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: 构建 amd64 镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: specus:amd64
+      - name: 导出镜像压缩包
+        run: docker save specus:amd64 | gzip > specus-amd64.tar.gz
+      - name: 挂到预发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: image-tar
+          prerelease: true
+          files: specus-amd64.tar.gz
