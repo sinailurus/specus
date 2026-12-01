@@ -70,6 +70,35 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
+/* ---- 输入建议下拉（自定义实现） ----
+   原生 datalist 的下拉面板由浏览器渲染（移动端 Chrome 弹全屏白板，无法样式化），
+   故弃用 datalist，改用输入框 + 绝对定位主题弹层 + JS 过滤。 */
+.suggest-wrap { position: relative; }
+.suggest {
+  position: absolute;
+  left: 0; right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  background: var(--panel-solid);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .35);
+  overflow: hidden;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.suggest:empty { display: none; }
+.suggest-item {
+  padding: 9px 14px;
+  font-size: 13.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+.suggest-item + .suggest-item { border-top: 1px solid rgba(255, 255, 255, .08); }
+.suggest-item:hover, .suggest-item.active { background: var(--accent-weak); color: var(--accent-strong); }
+
 /* ---- 表单 ---- */
 .form-row { text-align: left; margin-bottom: 12px; }
 .form-row label { display: block; font-size: 12.5px; color: var(--text-soft); margin-bottom: 6px; }
