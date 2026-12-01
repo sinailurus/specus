@@ -408,7 +408,7 @@ async function loadRoutes() {
         <div class="route-svc"><span class="svc-arrow">→</span>
           <span class="svc-chip mono"><span class="proto ${https ? "https" : "http"}">${https ? "HTTPS" : "HTTP"}</span>${esc(addr)}</span>
         </div>
-        <div class="meta">${r.paused ? "已暂停（DNS 与配置保留，可随时恢复） · " : ""}${r.no_tls_verify ? "忽略上游自签证书校验 · " : ""}添加于 ${(r.created_at || "").slice(0, 10)}</div>
+        <div class="meta">${r.paused ? "已暂停（DNS 与配置保留，可随时恢复） · " : ""}${r.note ? esc(r.note) + " · " : ""}${r.no_tls_verify ? "忽略上游自签证书校验 · " : ""}添加于 ${(r.created_at || "").slice(0, 10)}</div>
       </div>
       <div class="ops">
         <button class="pill-toggle small${r.paused ? "" : " on"}" data-rpause="${r.id}" aria-pressed="${r.paused ? "false" : "true"}">${r.paused ? "已暂停" : "已启用"}</button>
@@ -459,6 +459,10 @@ async function openRouteModal(edit) {
       <label for="rt-service">内网服务地址（如 127.0.0.1:8300）</label>
       <input id="rt-service" type="text" placeholder="127.0.0.1:8080">
     </div>
+    <div class="form-row">
+      <label for="rt-note">备注（可选，仅本机记录用，≤60 字）</label>
+      <input id="rt-note" type="text" maxlength="60" placeholder="如：群晖 DSM / 相册服务">
+    </div>
     <div class="form-row check-row" id="rt-notls-row" hidden>
       <input id="rt-notls" type="checkbox">
       <label for="rt-notls">忽略上游自签证书校验（内网服务用自签证书时必须勾选，否则无法连通）</label>
@@ -471,6 +475,7 @@ async function openRouteModal(edit) {
         hostname: $("#rt-host").value.trim(),
         service: svc,
         no_tls_verify: $("#rt-notls").checked,
+        note: $("#rt-note").value.trim(),
       });
       if (isEdit) await api(`/api/routes/${edit.id}`, { method: "PUT", body: payload });
       else await api(`/api/routes/${state.currentTunnel}`, { method: "POST", body: payload });
@@ -490,6 +495,7 @@ async function openRouteModal(edit) {
     $("#rt-host").value = edit.hostname;
     $("#rt-service").value = edit.service.replace(/^https?:\/\//i, "");
     $("#rt-notls").checked = !!edit.no_tls_verify;
+    $("#rt-note").value = edit.note || "";
   }
   // 账号内已绑定域名提示（真机反馈：避免记错域名）。
   // 弃用原生 datalist（移动端全屏白板、不可样式化），自建主题建议下拉：

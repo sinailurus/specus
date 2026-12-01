@@ -485,14 +485,20 @@ input[type="checkbox"]:checked::after {
     width: 100%;
     flex-direction: row;
     align-items: center;
-    padding: 10px 14px;
+    gap: 10px;
+    padding: 10px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
+  .brand { flex: none; }
   .brand-name { display: none; }
-  .app-nav { flex-direction: row; flex: 1; overflow-x: auto; }
-  .nav-btn { white-space: nowrap; padding: 7px 10px; }
-  .side-foot { margin: 0; flex-direction: row; align-items: center; }
+  /* 关键：允许导航收缩滚动，否则内容宽把「退出登录」顶出屏幕（beta.15 真机截图问题） */
+  .app-nav { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .app-nav::-webkit-scrollbar { display: none; }
+  .nav-btn { white-space: nowrap; padding: 7px 9px; font-size: 14px; }
+  .side-foot { margin: 0; flex: none; flex-direction: row; align-items: center; gap: 6px; }
+  .side-foot .ver { display: none; }
+  .side-foot .btn { padding: 6px 12px; }
   .app-main { padding: 14px; }
   .card { flex-wrap: wrap; }
   .card .ops { width: 100%; }
