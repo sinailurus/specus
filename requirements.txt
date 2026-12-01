@@ -1,0 +1,4 @@
+# Specus 后端依赖（宽松安装的稳定版本，与 SubDeck/Fiscus 同栈）
+fastapi>=0.115,<1.0
+uvicorn>=0.30,<1.0
+python-multipart>=0.0.9
