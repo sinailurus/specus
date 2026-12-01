@@ -17,7 +17,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.2"
+APP_VERSION = "0.4.0-beta.3"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -203,8 +203,11 @@ def credentials_set(request: Request, body: dict):
     verify = _cf_call(client.verify_token)
     accounts = _cf_call(client.list_accounts)
     if account_id not in {a["id"] for a in accounts}:
-        raise HTTPException(status_code=400,
-                            detail="该 Token 关联的账号里没有这个 Account ID，请检查后重填")
+        visible = "、".join(f"{a.get('name', '')}({a['id']})" for a in accounts)
+        raise HTTPException(
+            status_code=400,
+            detail="该 Token 关联的账号里没有这个 Account ID，请检查后重填。"
+                   f"Token 当前可见的帐户：{visible or '（空，可能令牌刚创建尚未生效）'}")
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ")
     with db() as conn:
         set_setting(conn, "account_id", account_id)

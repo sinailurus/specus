@@ -10,11 +10,14 @@
 传输层用标准库 urllib，不引入第三方 HTTP 依赖。
 """
 import json
+import time
 import urllib.error
 import urllib.request
 
 API_BASE = "https://api.cloudflare.com/client/v4"
 TIMEOUT = 20
+RETRY_5XX = 2          # Cloudflare 偶发 5xx 的静默重试次数
+RETRY_WAIT = 1.5       # 每次重试前的等待秒数
 
 
 class CFAPIError(Exception):
@@ -27,20 +30,30 @@ class CFAPIError(Exception):
 
 
 def _urlopen_json(req: urllib.request.Request) -> tuple[int, dict]:
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            body = resp.read().decode("utf-8", "replace")
-            return resp.status, json.loads(body or "{}")
-    except urllib.error.HTTPError as e:
+    last_5xx: urllib.error.HTTPError | None = None
+    for attempt in range(RETRY_5XX + 1):
         try:
-            payload = json.loads(e.read().decode("utf-8", "replace") or "{}")
-        except Exception:
-            payload = {}
-        raise CFAPIError(_cf_error_text(payload, f"HTTP {e.code}"), status=e.code) from None
-    except urllib.error.URLError as e:
-        raise CFAPIError(f"无法连接 Cloudflare API：{getattr(e, 'reason', e)}") from None
-    except json.JSONDecodeError:
-        raise CFAPIError("Cloudflare API 返回内容无法解析") from None
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                body = resp.read().decode("utf-8", "replace")
+                return resp.status, json.loads(body or "{}")
+        except urllib.error.HTTPError as e:
+            try:
+                payload = json.loads(e.read().decode("utf-8", "replace") or "{}")
+            except Exception:
+                payload = {}
+            if 500 <= e.code < 600:
+                # Cloudflare 偶发 5xx（如 502），静默重试后再报
+                last_5xx = e
+                if attempt < RETRY_5XX:
+                    time.sleep(RETRY_WAIT)
+                    continue
+            raise CFAPIError(_cf_error_text(payload, f"HTTP {e.code}"), status=e.code) from None
+        except urllib.error.URLError as e:
+            raise CFAPIError(f"无法连接 Cloudflare API：{getattr(e, 'reason', e)}") from None
+        except json.JSONDecodeError:
+            raise CFAPIError("Cloudflare API 返回内容无法解析") from None
+    raise CFAPIError(f"HTTP {last_5xx.code}", status=last_5xx.code) if last_5xx else \
+        CFAPIError("Cloudflare API 请求失败")
 
 
 def _cf_error_text(payload: dict, fallback: str) -> str:
