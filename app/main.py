@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.7"
+APP_VERSION = "0.4.0-beta.8"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -342,6 +342,25 @@ def _start_tunnel(tunnel_id: str) -> dict:
     return result
 
 
+def _reload_connector(tunnel_id: str) -> bool:
+    """路由变更后热应用：连接器正跑该隧道时原地重启，让新路由立即生效。
+
+    ingress 配置只在启动时生成，路由增删后不重启会一直走旧规则（曾致 404）。
+    重启为秒级断线，cloudflared 正常场景 2~3 秒内恢复。"""
+    st = cloudflared.status()
+    if not (st["running"] and st["tunnel_id"] == tunnel_id):
+        return False
+    try:
+        cloudflared.stop()
+        _start_tunnel(tunnel_id)
+        return True
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=400,
+                            detail=f"路由已保存，但连接器热重启失败：{e}；"
+                                   "可在隧道页手动停止后重新启动") from None
+
+
 @app.post("/api/tunnels/{tunnel_id}/stop")
 def tunnels_stop(request: Request, tunnel_id: str):
     require_auth(request)
@@ -398,25 +417,36 @@ def routes_add(request: Request, tunnel_id: str, body: dict):
         conn.execute(
             "INSERT INTO routes(tunnel_id, hostname, service, no_tls_verify, created_at) "
             "VALUES (?, ?, ?, ?, ?)", (tunnel_id, hostname, service, no_tls, now))
-    return {"ok": True, "zone": zone["name"], "dns_record": record.get("id", "")}
+    reloaded = _reload_connector(tunnel_id)
+    return {"ok": True, "zone": zone["name"], "dns_record": record.get("id", ""),
+            "reloaded": reloaded}
 
 
 @app.delete("/api/routes/{route_id}")
 def routes_delete(request: Request, route_id: int, dns: int = 0):
-    """删除本地路由记录。dns=1 时同时删除 Cloudflare 上的 CNAME 记录。"""
+    """删除路由记录。dns=1 时同时删除 Cloudflare 上的 CNAME 解析记录；
+    DNS 删除失败不阻塞本地路由删除，失败原因随响应返回。"""
     require_auth(request)
     with db() as conn:
         row = conn.execute("SELECT * FROM routes WHERE id=?", (route_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="路由不存在")
+    tunnel_id = row["tunnel_id"]
+    dns_deleted, dns_error = False, ""
     if dns:
-        account_id, client = _client()
-        zone = _cf_call(client.match_zone, row["hostname"])
-        if zone:
-            _cf_call(client.delete_cname, zone["id"], row["hostname"])
+        try:
+            account_id, client = _client()
+            zone = _cf_call(client.match_zone, row["hostname"])
+            if zone:
+                _cf_call(client.delete_cname, zone["id"], row["hostname"])
+                dns_deleted = True
+        except Exception as e:
+            dns_error = str(e)  # DNS 删不掉不拦着本地路由删除，路由删了不再对外
     with db() as conn:
         conn.execute("DELETE FROM routes WHERE id=?", (route_id,))
-    return {"ok": True, "dns_deleted": bool(dns)}
+    reloaded = _reload_connector(tunnel_id)
+    return {"ok": True, "dns_deleted": dns_deleted, "dns_error": dns_error,
+            "reloaded": reloaded}
 
 
 # ---------------------------------------------------------------- 日志

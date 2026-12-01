@@ -171,6 +171,32 @@ def main():
         check("日志捕获启动输出", any("fake cloudflared started" in l for l in d["lines"]),
               str(d["lines"][-1:]))
 
+        # 回归（2026-12-01 真机 404）：连接器运行中增删路由必须热应用，
+        # 否则 cloudflared 手里一直是旧 ingress，新路由永远 404。
+        code, d = c.req("POST", f"/api/routes/{tid}",
+                        {"hostname": "hot.example.com", "service": "127.0.0.1:9000"})
+        check("运行中加路由触发热重启", code == 200 and d.get("reloaded") is True, str(d))
+        code, d = c.req("GET", "/api/connector")
+        check("热重启后连接器仍在运行", d.get("running") and d.get("tunnel_id") == tid)
+        ingress = open(os.path.join(DATA_DIR, "ingress.yaml")).read()
+        check("新路由已进 ingress", "hot.example.com" in ingress)
+        routes_now = c.req("GET", f"/api/routes/{tid}")[1]["items"]
+        hot_id = next(r["id"] for r in routes_now if r["hostname"] == "hot.example.com")
+        code, d = c.req("DELETE", f"/api/routes/{hot_id}?dns=1")
+        check("运行中删路由热重启+带删DNS", code == 200 and d.get("reloaded") is True
+              and d.get("dns_deleted") is True, str(d))
+        # 黑盒验证 CNAME 确实删了：overwrite=False 重建同名校验无冲突
+        code, d = c.req("POST", f"/api/routes/{tid}",
+                        {"hostname": "hot.example.com", "service": "127.0.0.1:9000",
+                         "overwrite": False})
+        check("CNAME 已同步删除（重建不冲突）", code == 200, str(d))
+        routes_now = c.req("GET", f"/api/routes/{tid}")[1]["items"]
+        hot_id2 = next(r["id"] for r in routes_now if r["hostname"] == "hot.example.com")
+        code, d = c.req("DELETE", f"/api/routes/{hot_id2}")
+        check("清理热重启回归测试路由", code == 200)
+        code, d = c.req("GET", "/api/connector")
+        check("删路由热重启后仍在运行", d.get("running") and d.get("tunnel_id") == tid)
+
         # ---- 停止与设置 ----
         code, d = c.req("POST", f"/api/tunnels/{tid}/stop")
         check("停止连接器", code == 200 and d.get("running") is False)

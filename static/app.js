@@ -335,9 +335,10 @@ async function loadRoutes() {
     </div>`).join("")
     : `<div class="card"><span class="meta">该隧道还没有路由。添加公网域名后会自动写入对应的 CNAME 记录。</span></div>`;
   $all("[data-rdel]").forEach(b => b.onclick = () => openConfirm(
-    "删除路由", "确定删除该路由？仅移除本地路由记录；Cloudflare 上的 CNAME 记录将保留，可在 DNS 设置中手动清理。",
+    "删除路由", "确定删除该路由？将同时删除 Cloudflare 上的 CNAME 解析记录；连接器运行中会自动热重启（约几秒）。",
     async () => {
-      await api(`/api/routes/${b.dataset.rdel}`, { method: "DELETE" });
+      const d = await api(`/api/routes/${b.dataset.rdel}?dns=1`, { method: "DELETE" });
+      if (d && d.dns_error) alert("路由已删除，但 DNS 记录删除失败：" + d.dns_error);
       loadRoutes();
     }));
 }
@@ -357,7 +358,7 @@ function openRouteModal() {
       <input id="rt-notls" type="checkbox">
       <label for="rt-notls">忽略上游自签证书校验（服务用 HTTPS 但证书是自签时勾选；先用 HTTP 更省心）</label>
     </div>
-    <p class="hint">保存时自动匹配 DNS Zone 并写入 CNAME 记录；同名记录已存在会被覆盖。</p>`,
+    <p class="hint">保存时自动匹配 DNS Zone 并写入 CNAME 记录；同名记录已存在会被覆盖。连接器运行中会自动热重启使新路由生效（约几秒）。</p>`,
     async () => {
       await api(`/api/routes/${state.currentTunnel}`, { method: "POST", body: JSON.stringify({
         hostname: $("#rt-host").value.trim(),

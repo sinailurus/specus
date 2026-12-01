@@ -321,6 +321,15 @@ class FakeTransport:
                     rec.update(content=payload["content"], proxied=payload.get("proxied", False))
                     return ok(rec)
             return 404, {"success": False, "errors": [{"code": 0, "message": "not found"}]}
+        if method == "DELETE" and "/dns_records/" in path:
+            zone_id = path.split("/")[2]
+            record_id = path.rsplit("/", 1)[-1]
+            zone = self.state["cnames"].get(zone_id, {})
+            for name, rec in list(zone.items()):
+                if rec["id"] == record_id:
+                    zone.pop(name)
+                    return ok()
+            return 404, {"success": False, "errors": [{"code": 0, "message": "not found"}]}
         return 404, {"success": False, "errors": [{"code": 0, "message": f"no route: {method} {path}"}]}
 
     @staticmethod
