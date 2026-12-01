@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.4"
+APP_VERSION = "0.4.0-beta.5"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -157,9 +157,18 @@ def _load_credential(conn) -> tuple[str, str]:
 
 
 def _client():
-    with db() as conn:
-        account_id, token = _load_credential(conn)
-    return account_id, get_client(token, fake=FAKE_CF)
+    """构造 CF 客户端。任何读取/解密异常都转可读报错：
+    此处在 _cf_call 保护圈之外，漏保护会让隧道页只见笼统「请求失败」。"""
+    try:
+        with db() as conn:
+            account_id, token = _load_credential(conn)
+        return account_id, get_client(token, fake=FAKE_CF)
+    except HTTPException:
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=400,
+                            detail=f"请求异常（{type(e).__name__}）：{e}") from None
 
 
 def _cf_call(fn, *args, **kwargs):
