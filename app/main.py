@@ -72,20 +72,40 @@ def _client_ip(request: Request) -> str:
 
 @app.post("/api/login")
 def login(request: Request, body: dict):
+    """登录。限速语义：锁只拦错误尝试，正确密码始终放行并清除锁定，
+    避免攻击者故意触发全局锁把合法用户锁在门外；锁定期内的错误尝试
+    会滚动延长锁定时间，撞库速率不受影响。"""
     if not auth.auth_enabled():
         return {"ok": True, "msg": "未启用密码保护"}
     ip = _client_ip(request)
     now = time.time()
-    # 全局锁优先：分布式撞库换 IP 也绕不过
+    pwd_ok = isinstance(body.get("password"), str) and auth.check_password(body["password"])
+
+    def _ok():
+        _LOGIN_FAILS.pop(ip, None)
+        _LOGIN_GLOBAL[0] = 0
+        _LOGIN_GLOBAL[1] = 0.0
+        resp = JSONResponse({"ok": True})
+        _session_cookie(resp)
+        return resp
+
+    # 全局锁定期
     if now < _LOGIN_GLOBAL[1]:
-        remain = int((_LOGIN_GLOBAL[1] - now) // 60) + 1
+        if pwd_ok:
+            return _ok()
+        _LOGIN_GLOBAL[1] = now + LOGIN_LOCK_SECONDS   # 错误尝试滚动延长
+        _LOGIN_FAILS.clear()
         raise HTTPException(status_code=429,
-                            detail=f"密码错误次数过多，已全局锁定，请约 {remain} 分钟后再试")
+                            detail="密码错误次数过多，已全局锁定 15 分钟")
+    # 单 IP 锁定期
     fails, lock_until = _LOGIN_FAILS.get(ip, (0, 0.0))
     if now < lock_until:
-        remain = int((lock_until - now) // 60) + 1
-        raise HTTPException(status_code=429, detail=f"密码错误次数过多，请约 {remain} 分钟后再试")
-    if not isinstance(body.get("password"), str) or not auth.check_password(body["password"]):
+        if pwd_ok:
+            return _ok()
+        _LOGIN_FAILS[ip] = (0, now + LOGIN_LOCK_SECONDS)  # 错误尝试滚动延长
+        raise HTTPException(status_code=429,
+                            detail="密码错误次数过多，已锁定 15 分钟")
+    if not pwd_ok:
         fails += 1
         _LOGIN_GLOBAL[0] += 1
         if _LOGIN_GLOBAL[0] >= LOGIN_GLOBAL_MAX:
@@ -99,11 +119,7 @@ def login(request: Request, body: dict):
             raise HTTPException(status_code=429, detail="密码错误次数过多，已锁定 15 分钟")
         _LOGIN_FAILS[ip] = (fails, 0.0)
         raise HTTPException(status_code=401, detail="密码错误")
-    _LOGIN_FAILS.pop(ip, None)
-    _LOGIN_GLOBAL[0] = 0
-    resp = JSONResponse({"ok": True})
-    _session_cookie(resp)
-    return resp
+    return _ok()
 
 
 @app.post("/api/logout")
