@@ -236,9 +236,13 @@ try:
         page.wait_for_timeout(400)
         box = page.locator("#logout-btn").bounding_box()
         nav_box = page.locator("#app-nav").bounding_box()
+        side_box = page.locator(".app-side").bounding_box()
         check("手机顶栏退出按钮在屏内", box is not None and box["x"] >= 0
               and box["x"] + box["width"] <= 390, str(box))
         check("手机顶栏导航可收缩", nav_box is not None and nav_box["width"] <= 390, str(nav_box))
+        # 顶栏必须单行：高度超 76px = 导航竖排堆叠（beta.16 曾因丢 flex-direction:row 翻车）
+        check("手机顶栏单行高度", side_box is not None and side_box["height"] <= 76,
+              str(side_box))
         page.screenshot(path=f"{OUT}/ui-mobile-topbar.png")
         browser.close()
 finally:

@@ -492,8 +492,9 @@ input[type="checkbox"]:checked::after {
   }
   .brand { flex: none; }
   .brand-name { display: none; }
-  /* 关键：允许导航收缩滚动，否则内容宽把「退出登录」顶出屏幕（beta.15 真机截图问题） */
-  .app-nav { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  /* 关键：导航横排可收缩滚动，否则内容宽把「退出登录」顶出屏幕（beta.15 真机截图问题）；
+     flex-direction:row 必须保留——基础样式是竖排，丢了会堆成大方块（beta.16 翻车） */
+  .app-nav { flex-direction: row; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: center; }
   .app-nav::-webkit-scrollbar { display: none; }
   .nav-btn { white-space: nowrap; padding: 7px 9px; font-size: 14px; }
   .side-foot { margin: 0; flex: none; flex-direction: row; align-items: center; gap: 6px; }
@@ -554,8 +555,9 @@ input[type="checkbox"]:checked::after {
 .sw-custom {
   width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
   border: 1.5px dashed rgba(255, 255, 255, .4); background: none;
-  color: var(--text-soft); font-size: 9px; display: inline-flex;
-  align-items: center; justify-content: center;
+  color: var(--text-soft); font-size: 17px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 0 2px; /* + 号视觉居中 */
 }
 .color-input-row { display: flex; gap: 10px; margin-top: 10px; }
 .color-input-row input { width: 150px; }
