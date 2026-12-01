@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.5"
+APP_VERSION = "0.4.0-beta.6"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -520,6 +520,25 @@ def help_credentials():
     结构仿 SubDeck：前端按需拉取一次，注入帮助视图。"""
     with open("static/docs/cred-guide.zh.html", encoding="utf-8") as f:
         return HTMLResponse(f.read(), headers={"Cache-Control": "no-cache"})
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """黑匣子：任何漏网异常都落盘 /data/error.log 并向前端返回异常摘要。
+
+    没有 SSH 的部署环境（UGOS 容器终端）也能靠 cat /data/error.log 拿到
+    完整堆栈，前端不再只见笼统「请求失败」。"""
+    tb = traceback.format_exc()
+    try:
+        data_dir = os.environ.get("DATA_DIR") or "data"
+        with open(os.path.join(data_dir, "error.log"), "a", encoding="utf-8") as f:
+            f.write(f"\n==== {time.strftime('%Y-%m-%d %H:%M:%S')} "
+                    f"{request.method} {request.url.path} ====\n{tb}\n")
+    except Exception:
+        pass  # 落盘失败不影响响应
+    return JSONResponse(status_code=500, content={
+        "detail": f"服务器内部错误（{type(exc).__name__}）：{exc}。"
+                  "完整堆栈已写入数据目录 error.log，可在容器终端查看"})
 
 
 @app.on_event("startup")
