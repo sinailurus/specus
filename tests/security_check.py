@@ -107,16 +107,20 @@ def main():
         for i in range(5):
             codes.append(c.req("POST", "/api/login", {"password": "wrong"})[0])
         check("5 次失败后锁 429", codes[-1] == 429, str(codes))
-        code, d = c.req("POST", "/api/login", {"password": "SecTest#2026_abc"})
-        check("锁定期正确密码也被拒", code == 429)
+        code, d = c.req("POST", "/api/login", {"password": "wrong"})
+        check("锁定期错误尝试延长锁", code == 429)
 
         # X-Forwarded-For 伪造不能绕限速（只认 CF-Connecting-IP / 对端地址）
         c2 = C()
         c2.headers["X-Forwarded-For"] = "1.2.3.4"
         code, d = c2.req("POST", "/api/login", {"password": "wrong"})
         check("X-Forwarded-For 伪造不重置限速", code == 429, f"code={code} d={d}")
-        c2.headers["CF-Connecting-IP"] = "9.9.9.9"   # 换"新 IP"
-        code, _ = c2.req("POST", "/api/login", {"password": "wrong"})
+        # 锁定期内正确密码仍可登录（锁只拦错误尝试，防限速自锁合法用户）
+        code, d = c2.req("POST", "/api/login", {"password": "SecTest#2026_abc"})
+        check("单IP锁内正确密码可登录", code == 200)
+        c3 = C()
+        c3.headers["CF-Connecting-IP"] = "8.8.8.8"   # 换"新 IP"重新计数
+        code, _ = c3.req("POST", "/api/login", {"password": "wrong"})
         check("换 IP 后从新计数（单点限速）", code == 401)
 
         print("== 全局锁（防分布式撞库） ==")
@@ -132,15 +136,23 @@ def main():
         c4.headers["CF-Connecting-IP"] = "10.9.9.9"
         code, d = c4.req("POST", "/api/login", {"password": "wrong"})
         check("跨 IP 累计后全局锁 429", code == 429, f"{code} {d}")
+        # 全局锁期间合法用户（正确密码）依然可登录：锁只拦错误尝试，
+        # 攻击者无法用触发全局锁把真实用户挡在门外
         code, d = c4.req("POST", "/api/login", {"password": "SecTest#2026_abc"})
-        check("全局锁定期正确密码也被拒", code == 429)
+        check("全局锁内正确密码可登录", code == 200)
+        # 正确登录会清除全局锁；再发一个错误请求走正常计数
+        c5 = C()
+        c5.headers["CF-Connecting-IP"] = "10.9.9.9"
+        code, _ = c5.req("POST", "/api/login", {"password": "wrong"})
+        check("登录成功后计数已清零", code == 401)
 
         print("== 会话与 Cookie ==")
         # 单 IP 锁到期前不再测（重启服务清零限速，走干净实例）
         os.killpg(os.getpgid(proc.pid), 15)
         proc.wait(timeout=10)
         proc = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],
+            [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT),
+             "--no-proxy-headers"],
             env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             start_new_session=True)
         for _ in range(30):
