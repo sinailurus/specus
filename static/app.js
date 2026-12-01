@@ -104,33 +104,38 @@ async function enterApp() {
 }
 
 /* ---- 弹窗 ---- */
+async function _busyConfirm(maskId, okId, onOk) {
+  /* 弹窗操作统一反馈：CF 握手需数秒，期间禁用按钮并显示「处理中…」，
+     否则用户不知道是否按下了按钮（真机反馈）。 */
+  const ok = $(okId), mask = $(maskId);
+  const cancels = mask.querySelectorAll("[data-close]");
+  ok.disabled = true;
+  ok.dataset.origText = ok.textContent;
+  ok.textContent = "处理中…";
+  cancels.forEach(b => b.disabled = true);
+  try {
+    await onOk();
+    mask.hidden = true;
+  } catch (e) {
+    alert(e.message);
+  }
+  ok.disabled = false;
+  ok.textContent = ok.dataset.origText;
+  cancels.forEach(b => b.disabled = false);
+}
+
 function openModal(title, bodyHTML, onOk) {
   $("#modal-title").textContent = title;
   $("#modal-body").innerHTML = bodyHTML;
   $("#modal-mask").hidden = false;
-  const ok = $("#modal-ok");
-  ok.onclick = async () => {
-    try {
-      await onOk();
-      $("#modal-mask").hidden = true;
-    } catch (e) {
-      alert(e.message);
-    }
-  };
+  $("#modal-ok").onclick = () => _busyConfirm("#modal-mask", "#modal-ok", onOk);
 }
 function openConfirm(title, text, onOk) {
   $("#confirm-title").textContent = title;
   $("#confirm-text").textContent = text;
   $("#confirm-mask").hidden = false;
   $("#confirm-mask").classList.add("modal-confirm-mask");
-  $("#confirm-ok").onclick = async () => {
-    try {
-      await onOk();
-      $("#confirm-mask").hidden = true;
-    } catch (e) {
-      alert(e.message);
-    }
-  };
+  $("#confirm-ok").onclick = () => _busyConfirm("#confirm-mask", "#confirm-ok", onOk);
 }
 document.addEventListener("DOMContentLoaded", () => {
   $all("[data-close]").forEach(b => b.addEventListener("click", () => {
@@ -154,6 +159,7 @@ async function renderCredentials() {
       <p class="hint">已配置凭据${c.account_id ? ` · Account ID：<code>${esc(c.account_id)}</code>` : ""}${c.token_tail ? ` · Token 尾号 <code>…${esc(c.token_tail)}</code>` : ""}</p>
       ${err}
       <p class="hint">API Token 保存在本地并已加密；导出备份不包含凭据。</p>
+      <p class="hint">需要回顾创建步骤？<button type="button" class="doc-link" id="link-cred-guide-2">看图文教程</button></p>
       <div class="modal-actions" style="justify-content:flex-start">
         <button id="cred-replace" class="btn small">更换凭据</button>
         <button id="cred-remove" class="btn small danger-btn">删除凭据</button>
@@ -282,6 +288,8 @@ function renderTunnels(connector) {
     loadTunnels();
   });
   $all("[data-stop]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    b.textContent = "停止中…";
     try { await api(`/api/tunnels/${b.dataset.stop}/stop`, { method: "POST" }); }
     catch (e) { alert(e.message); }
     loadTunnels();
@@ -348,7 +356,8 @@ function openRouteModal() {
   openModal("添加路由", `
     <div class="form-row">
       <label for="rt-host">公网域名（如 nas.example.com）</label>
-      <input id="rt-host" type="text" placeholder="子域名必须属于账号内已有 Zone">
+      <input id="rt-host" type="text" list="rt-zone-list" placeholder="子域名必须属于账号内已有 Zone">
+      <datalist id="rt-zone-list"></datalist>
     </div>
     <div class="form-row">
       <label for="rt-service">内网服务地址（如 127.0.0.1:8300）</label>
@@ -367,6 +376,23 @@ function openRouteModal() {
       })});
       loadRoutes();
     });
+  // 账号内已绑定域名提示（真机反馈：避免记错域名）
+  const zoneHint = document.createElement("p");
+  zoneHint.className = "hint";
+  zoneHint.id = "rt-zones";
+  zoneHint.textContent = "正在读取账号内已绑定的域名…";
+  $("#modal-body").appendChild(zoneHint);
+  api("/api/zones").then(d => {
+    const el = $("#rt-zones"), dl = $("#rt-zone-list");
+    if (!el || !dl) return;
+    dl.innerHTML = d.items.map(z => `<option value="${esc(z.name)}">`).join("");
+    el.textContent = d.items.length
+      ? `账号内已绑定的域名：${d.items.map(z => z.name).join("、")}`
+      : "账号内还没有已绑定的域名";
+  }).catch(() => {
+    const el = $("#rt-zones");
+    if (el) el.textContent = "域名列表读取失败，可手动输入";
+  });
 }
 
 /* ---- 日志页 ---- */
@@ -435,9 +461,9 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#tunnel-new-btn").addEventListener("click", openTunnelModal);
   $("#route-add-btn").addEventListener("click", openRouteModal);
   $("#btn-cred-back").addEventListener("click", () => switchView("credentials"));
-  // 教程入口在凭据表单内（动态渲染），走事件委托
+  // 教程入口动态渲染在凭据表单与已配置卡片中，走事件委托（两个入口 id 同前缀）
   $("#cred-body").addEventListener("click", e => {
-    if (e.target.closest("#link-cred-guide")) switchView("cred-help");
+    if (e.target.closest("[id^='link-cred-guide']")) switchView("cred-help");
   });
   $("#route-tunnel-select").addEventListener("change", e => {
     state.currentTunnel = e.target.value;

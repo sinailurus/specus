@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.8"
+APP_VERSION = "0.4.0-beta.9"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -388,6 +388,15 @@ def routes_list(request: Request, tunnel_id: str):
             "SELECT id, tunnel_id, hostname, service, no_tls_verify, created_at "
             "FROM routes WHERE tunnel_id=? ORDER BY id", (tunnel_id,)).fetchall()]
     return {"items": items}
+
+
+@app.get("/api/zones")
+def zones_list(request: Request):
+    """账号内已绑定的域名 Zone 列表：添加路由时供前端下拉提示，避免记错域名。"""
+    require_auth(request)
+    account_id, client = _client()
+    zones = _cf_call(client.list_zones)
+    return {"items": [{"name": z["name"], "id": z["id"]} for z in zones]}
 
 
 @app.post("/api/routes/{tunnel_id}")
