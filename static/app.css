@@ -63,7 +63,27 @@ body {
 .login-logo { border-radius: 22%; align-self: center; }
 .login-title { margin: 0; font-size: 22px; font-weight: 700; }
 .login-sub { margin: 0 0 6px; font-size: 12.5px; color: var(--text-soft); }
+.login-welcome { margin: 0 0 6px; font-size: 13px; color: var(--text-soft); }
 .login-error { margin: 0; font-size: 12.5px; color: var(--danger); }
+
+/* ---- 背景层：登录页独立 / 主应用跟随外观设置（图 + 遮罩浓度） ---- */
+.login-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+}
+#view-login .login-card { position: relative; z-index: 1; }
+#bg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  pointer-events: none;
+}
+#view-app > :not(#bg-layer) { position: relative; z-index: 1; }
 
 /* 正文内联链接（隐私政策 / 使用条款等入口）：一律接主题色，
    不允许浏览器默认蓝（可见性差，UI 铁律：任何元素不裸用默认样式） */
@@ -480,3 +500,105 @@ input[type="checkbox"]:checked::after {
   .modal-mask { align-items: flex-end; padding: 0; }
   .modal-confirm-mask { align-items: center; }
 }
+
+/* ============================================================
+   设置页三档布局（照抄 SubDeck v1.6.9 定稿，材质换 Specus 玻璃）
+   手机 <768：导航隐藏卡片流 / 平板竖屏 768-1023：单列 760px /
+   ≥1024：左 sticky 导航 + 右面板竖排
+   ============================================================ */
+.settings-nav { display: none; }
+.settings-layout { display: flex; flex-direction: column; gap: 14px; }
+@media (min-width: 768px) and (max-width: 1023px) {
+  .settings-layout .panel { max-width: 760px; margin-inline: auto; width: 100%; box-sizing: border-box; }
+}
+@media (min-width: 1024px) {
+  .settings-layout {
+    display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 26px;
+    align-items: start; max-width: 1160px; margin-inline: auto;
+  }
+  .settings-nav {
+    display: block; position: sticky; top: 70px; font-size: 13.5px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 10px 28px rgba(0, 0, 0, .28);
+    padding: 8px;
+  }
+  .settings-nav a {
+    display: block; position: relative; padding: 7px 12px; margin: 1px 0;
+    color: var(--text-soft); text-decoration: none; border-radius: 8px;
+    transition: color .15s, background .15s;
+  }
+  .settings-nav a:hover { color: var(--text); background: var(--accent-weak); }
+  .settings-nav a.on { color: var(--accent); font-weight: 600; background: var(--accent-weak); }
+  .settings-nav a.on::before {
+    content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+    width: 3px; height: 55%; border-radius: 999px; background: var(--accent);
+  }
+  .settings-panels { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .settings-layout .panel { max-width: 880px; width: 100%; box-sizing: border-box; scroll-margin-top: 84px; }
+}
+
+/* ---- 外观面板控件 ---- */
+.swatches { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.sw {
+  width: 32px; height: 32px; border-radius: 50%; border: none; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 2px 6px rgba(0, 0, 0, .3);
+}
+.sw.on { outline: 2px solid #fff; outline-offset: 3px; }
+.sw-custom {
+  width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+  border: 1.5px dashed rgba(255, 255, 255, .4); background: none;
+  color: var(--text-soft); font-size: 9px; display: inline-flex;
+  align-items: center; justify-content: center;
+}
+.color-input-row { display: flex; gap: 10px; margin-top: 10px; }
+.color-input-row input { width: 150px; }
+
+.preset-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.preset-swatch {
+  width: 64px; height: 44px; border-radius: 10px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .2); background-size: cover; background-position: center;
+  color: var(--text-soft); font-size: 10.5px;
+}
+.preset-swatch.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.preset-swatch.preset-none { display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .05); }
+.preset-swatch[data-preset="preset:aurora"] { background-image: url('/assets/bg/aurora.jpg'); }
+.preset-swatch[data-preset="preset:candy"] { background-image: url('/assets/bg/candy.jpg'); }
+.preset-swatch[data-preset="preset:sunset"] { background-image: url('/assets/bg/sunset.jpg'); }
+
+.mask-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.mask-row .hint { margin: 0; white-space: nowrap; }
+input[type="range"] {
+  flex: 1; appearance: none; -webkit-appearance: none; height: 4px;
+  border-radius: 999px; background: rgba(255, 255, 255, .15); outline: none; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 17px; height: 17px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 2px 6px rgba(0, 0, 0, .4); cursor: pointer;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 17px; height: 17px; border-radius: 50%; border: none;
+  background: var(--accent); box-shadow: 0 2px 6px rgba(0, 0, 0, .4); cursor: pointer;
+}
+
+/* ---- 登录页面板 ---- */
+.login-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+@media (max-width: 640px) { .login-2col { grid-template-columns: 1fr; } }
+.bg-picker { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+@media (max-width: 560px) { .bg-picker { grid-template-columns: repeat(3, 1fr); } }
+.bg-card {
+  position: relative; height: 56px; border-radius: 10px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .2); background-size: cover; background-position: center;
+  display: flex; align-items: flex-end; overflow: hidden; padding: 0;
+}
+.bg-card.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bg-name {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 0;
+  text-align: center; font-size: 10.5px; background: rgba(10, 14, 22, .62); color: #DDE5EE;
+}
+.bg-card.bg-grad { background: linear-gradient(135deg, #1B2B45, #3D2B1F); }
+.bg-card.bg-aurora { background-image: url('/assets/bg/aurora.jpg'); }
+.bg-card.bg-candy { background-image: url('/assets/bg/candy.jpg'); }
+.bg-card.bg-sunset { background-image: url('/assets/bg/sunset.jpg'); }
+.bg-card.bg-upload { background: rgba(255, 255, 255, .06); align-items: center; justify-content: center; }
+.bg-card.bg-none { background: rgba(255, 255, 255, .04); align-items: center; justify-content: center; }
