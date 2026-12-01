@@ -99,10 +99,17 @@ try:
         check("隧道卡渲染", "home" in page.inner_text("#tunnel-list"))
         page.screenshot(path=f"{OUT}/ui-tunnels.png")
 
-        # 路由页
+        # 路由页（含自建域名建议下拉：点选自动拼 子域名.zone）
         page.click('.nav-btn[data-view="routes"]')
         page.click("#route-add-btn")
-        page.fill("#rt-host", "nas.example.com")
+        page.focus("#rt-host")
+        page.wait_for_selector(".suggest-item", timeout=8000)
+        check("域名建议下拉渲染", "example.com" in page.inner_text(".suggest-item"))
+        page.type("#rt-host", "nas.")
+        page.wait_for_timeout(200)
+        page.click(".suggest-item")
+        check("点选拼接子域名", page.input_value("#rt-host") == "nas.example.com",
+              page.input_value("#rt-host"))
         page.fill("#rt-service", "127.0.0.1:8300")
         page.click("#modal-ok")
         page.wait_for_selector("text=nas.example.com", timeout=8000)

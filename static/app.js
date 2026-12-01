@@ -369,10 +369,10 @@ async function loadRoutes() {
 function openRouteModal() {
   if (!state.currentTunnel) { alert("请先选择隧道"); return; }
   openModal("添加路由", `
-    <div class="form-row">
+    <div class="form-row suggest-wrap">
       <label for="rt-host">公网域名（如 nas.example.com）</label>
-      <input id="rt-host" type="text" list="rt-zone-list" placeholder="子域名必须属于账号内已有 Zone">
-      <datalist id="rt-zone-list"></datalist>
+      <input id="rt-host" type="text" autocomplete="off" placeholder="子域名必须属于账号内已有 Zone">
+      <div class="suggest" id="rt-suggest" role="listbox"></div>
     </div>
     <div class="form-row">
       <label for="rt-service">内网服务地址（如 127.0.0.1:8300）</label>
@@ -391,18 +391,58 @@ function openRouteModal() {
       })});
       loadRoutes();
     });
-  // 账号内已绑定域名提示（真机反馈：避免记错域名）
+  // 账号内已绑定域名提示（真机反馈：避免记错域名）。
+  // 弃用原生 datalist（移动端全屏白板、不可样式化），自建主题建议下拉：
+  // 聚焦/输入时按「最后一个点之后的前缀」过滤 zone，点选自动拼成 子域名.zone。
+  const hostInput = $("#rt-host"), suggest = $("#rt-suggest");
+  let zones = [], activeIdx = -1;
+  const closeSuggest = () => { suggest.innerHTML = ""; activeIdx = -1; };
+  const applyZone = zone => {
+    const v = hostInput.value.trim();
+    const dot = v.indexOf(".");
+    hostInput.value = (dot > 0 ? v.slice(0, dot) + "." : "") + zone;
+    closeSuggest();
+    hostInput.focus();
+  };
+  const renderSuggest = () => {
+    const v = hostInput.value.trim().toLowerCase();
+    const dot = v.lastIndexOf(".");
+    const token = dot >= 0 ? v.slice(dot + 1) : "";
+    const matches = zones.filter(z => !token || z.includes(token));
+    activeIdx = -1;
+    suggest.innerHTML = matches.map(z =>
+      `<div class="suggest-item" role="option" data-zone="${esc(z)}">${esc(z)}</div>`).join("");
+    $all(".suggest-item").forEach(el => {
+      el.onclick = () => applyZone(el.dataset.zone);
+    });
+  };
+  hostInput.addEventListener("input", renderSuggest);
+  hostInput.addEventListener("focus", renderSuggest);
+  hostInput.addEventListener("keydown", e => {
+    const items = $all(".suggest-item");
+    if (!items.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      activeIdx = (activeIdx + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach((el, i) => el.classList.toggle("active", i === activeIdx));
+    } else if (e.key === "Enter" && activeIdx >= 0) {
+      e.preventDefault();
+      applyZone(items[activeIdx].dataset.zone);
+    } else if (e.key === "Escape") {
+      closeSuggest();
+    }
+  });
   const zoneHint = document.createElement("p");
   zoneHint.className = "hint";
   zoneHint.id = "rt-zones";
   zoneHint.textContent = "正在读取账号内已绑定的域名…";
   $("#modal-body").appendChild(zoneHint);
   api("/api/zones").then(d => {
-    const el = $("#rt-zones"), dl = $("#rt-zone-list");
-    if (!el || !dl) return;
-    dl.innerHTML = d.items.map(z => `<option value="${esc(z.name)}">`).join("");
-    el.textContent = d.items.length
-      ? `账号内已绑定的域名：${d.items.map(z => z.name).join("、")}`
+    const el = $("#rt-zones");
+    zones = d.items.map(z => z.name);
+    renderSuggest();
+    if (el) el.textContent = zones.length
+      ? `账号内已绑定的域名：${zones.join("、")}`
       : "账号内还没有已绑定的域名";
   }).catch(() => {
     const el = $("#rt-zones");
@@ -462,6 +502,12 @@ function switchView(name, arg) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // 建议下拉全局外点关闭（单监听，不随弹窗开启累积）
+  document.addEventListener("click", e => {
+    if (!e.target.closest(".suggest-wrap")) {
+      $all(".suggest").forEach(el => { el.innerHTML = ""; });
+    }
+  });
   initBackup();
   $("#login-card").addEventListener("submit", doLogin);
   $("#logout-btn").addEventListener("click", async () => {
