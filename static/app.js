@@ -132,7 +132,7 @@ async function _busyConfirm(maskId, okId, onOk) {
     await onOk();
     mask.hidden = true;
   } catch (e) {
-    alert(e.message);
+    appAlert(e.message);
   }
   ok.disabled = false;
   ok.textContent = ok.dataset.origText;
@@ -151,6 +151,47 @@ function openConfirm(title, text, onOk) {
   $("#confirm-mask").hidden = false;
   $("#confirm-mask").classList.add("modal-confirm-mask");
   $("#confirm-ok").onclick = () => _busyConfirm("#confirm-mask", "#confirm-ok", onOk);
+}
+
+/* 主题化提示弹窗：替代原生 alert（原生弹窗无法主题化，风格突兀） */
+function appAlert(msg) {
+  $("#confirm-title").textContent = "提示";
+  $("#confirm-text").textContent = msg;
+  $("#confirm-mask").hidden = false;
+  $("#confirm-mask").classList.add("modal-confirm-mask");
+  $("#confirm-ok").onclick = () => { $("#confirm-mask").hidden = true; };
+}
+
+/* 自建下拉组件：替代原生 select（弹层由系统渲染、不可主题化、无下拉提示）。
+   options: [{val, label}]；返回 {get, set}；value 变更即时回调 onChange。 */
+function buildSelect(container, opts) {
+  const value0 = opts.value != null ? opts.value
+                 : (opts.options[0] && opts.options[0].val);
+  const api = { value: value0 };
+  const label = v => {
+    const o = opts.options.find(x => x.val === v);
+    return o ? o.label : (v || "");
+  };
+  container.classList.add("select-wrap");
+  container.innerHTML = `
+    <button type="button" class="select-btn" aria-haspopup="listbox">${esc(label(api.value))}</button>
+    <div class="select-pop suggest" role="listbox" hidden>${opts.options.map(o =>
+      `<div class="suggest-item" data-val="${esc(o.val)}">${esc(o.label)}</div>`).join("")}</div>`;
+  const btn = container.querySelector(".select-btn");
+  const pop = container.querySelector(".select-pop");
+  const set = v => {
+    api.value = v;
+    btn.textContent = label(v);
+    if (opts.onChange) opts.onChange(v);
+  };
+  btn.addEventListener("click", () => { pop.hidden = !pop.hidden; });
+  pop.querySelectorAll(".suggest-item").forEach(it => it.addEventListener("click", () => {
+    set(it.dataset.val);
+    pop.hidden = true;
+  }));
+  api.set = set;
+  api.get = () => api.value;
+  return api;
 }
 document.addEventListener("DOMContentLoaded", () => {
   $all("[data-close]").forEach(b => b.addEventListener("click", () => {
@@ -299,14 +340,14 @@ function renderTunnels(connector) {
   $all("[data-start]").forEach(b => b.onclick = async () => {
     b.disabled = true;
     try { await api(`/api/tunnels/${b.dataset.start}/start`, { method: "POST" }); }
-    catch (e) { alert(e.message); }
+    catch (e) { appAlert(e.message); }
     loadTunnels();
   });
   $all("[data-stop]").forEach(b => b.onclick = async () => {
     b.disabled = true;
     b.textContent = "停止中…";
     try { await api(`/api/tunnels/${b.dataset.stop}/stop`, { method: "POST" }); }
-    catch (e) { alert(e.message); }
+    catch (e) { appAlert(e.message); }
     loadTunnels();
   });
   $all("[data-routes]").forEach(b => b.onclick = () => switchView("routes", b.dataset.routes));
@@ -332,19 +373,24 @@ function openTunnelModal() {
 
 /* ---- 路由页 ---- */
 async function loadRoutes() {
-  const sel = $("#route-tunnel-select");
+  const selBox = $("#route-tunnel-select");
   try {
     if (!state.tunnels.length) await api("/api/tunnels").then(d => state.tunnels = d.items);
   } catch (e) { /* 凭据未配置时隧道列表为空，下拉也留空 */ }
   const keep = state.currentTunnel;
-  sel.innerHTML = state.tunnels.map(t =>
-    `<option value="${esc(t.id)}" ${t.id === keep ? "selected" : ""}>${esc(t.name)}</option>`).join("");
   if (!state.currentTunnel && state.tunnels.length) state.currentTunnel = state.tunnels[0].id;
   if (!state.tunnels.length) {
+    selBox.innerHTML = "";
     $("#route-list").innerHTML = `<div class="card"><span class="meta">没有可选隧道，请先在「隧道」页创建。</span></div>`;
     return;
   }
-  const tid = sel.value;
+  // 自建下拉（buildSelect 组件）：随隧道列表变化整体重建，选中态跟 currentTunnel 走
+  buildSelect(selBox, {
+    options: state.tunnels.map(t => ({ val: t.id, label: t.name })),
+    value: keep || (state.tunnels[0] && state.tunnels[0].id),
+    onChange: v => { state.currentTunnel = v; loadRoutes(); },
+  });
+  const tid = state.currentTunnel;
   if (!tid) return;
   const data = await api(`/api/routes/${tid}`).catch(() => ({ items: [] }));
   const list = $("#route-list");
@@ -352,41 +398,58 @@ async function loadRoutes() {
     const https = /^https:\/\//i.test(r.service);
     const addr = r.service.replace(/^https?:\/\//i, "");
     return `
-    <div class="card">
+    <div class="card route-card${r.paused ? " paused" : ""}">
       <div class="grow">
         <div class="name">${esc(r.hostname)}</div>
         <div class="route-svc"><span class="svc-arrow">→</span>
           <span class="svc-chip mono"><span class="proto ${https ? "https" : "http"}">${https ? "HTTPS" : "HTTP"}</span>${esc(addr)}</span>
         </div>
-        <div class="meta">${r.no_tls_verify ? "忽略上游自签证书校验 · " : ""}添加于 ${(r.created_at || "").slice(0, 10)}</div>
+        <div class="meta">${r.paused ? "已暂停（DNS 与配置保留，可随时恢复） · " : ""}${r.no_tls_verify ? "忽略上游自签证书校验 · " : ""}添加于 ${(r.created_at || "").slice(0, 10)}</div>
       </div>
-      <div class="ops"><button class="btn small danger-btn" data-rdel="${r.id}">删除</button></div>
+      <div class="ops">
+        <button class="pill-toggle small${r.paused ? "" : " on"}" data-rpause="${r.id}" aria-pressed="${r.paused ? "false" : "true"}">${r.paused ? "已暂停" : "已启用"}</button>
+        <button class="btn small" data-redit="${r.id}">编辑</button>
+        <button class="btn small danger-btn" data-rdel="${r.id}">删除</button>
+      </div>
     </div>`;
   }).join("")
     : `<div class="card"><span class="meta">该隧道还没有路由。添加公网域名后会自动写入对应的 CNAME 记录。</span></div>`;
+  $all("[data-rpause]").forEach(b => b.onclick = async () => {
+    const paused = b.getAttribute("aria-pressed") === "true";
+    await api(`/api/routes/${b.dataset.rpause}/pause`,
+              { method: "POST", body: JSON.stringify({ paused }) });
+    loadRoutes();
+  });
+  $all("[data-redit]").forEach(b => b.onclick = () => {
+    const r = data.items.find(x => String(x.id) === b.dataset.redit);
+    if (r) openRouteModal(r);
+  });
   $all("[data-rdel]").forEach(b => b.onclick = () => openConfirm(
     "删除路由", "确定删除该路由？将同时删除 Cloudflare 上的 CNAME 解析记录；连接器运行中会自动热重启（约几秒）。",
     async () => {
       const d = await api(`/api/routes/${b.dataset.rdel}?dns=1`, { method: "DELETE" });
-      if (d && d.dns_error) alert("路由已删除，但 DNS 记录删除失败：" + d.dns_error);
+      if (d && d.dns_error) appAlert("路由已删除，但 DNS 记录删除失败：" + d.dns_error);
       loadRoutes();
     }));
 }
 
-function openRouteModal() {
-  if (!state.currentTunnel) { alert("请先选择隧道"); return; }
-  openModal("添加路由", `
+async function openRouteModal(edit) {
+  // 隧道列表未就绪时先补拉一次，避免网速慢时刚进路由页就点「添加路由」被误判「请先选择隧道」
+  if (!state.tunnels.length) {
+    try { const d = await api("/api/tunnels"); state.tunnels = d.items; } catch (e) { /* 保持为空 */ }
+  }
+  if (!state.currentTunnel && state.tunnels.length) state.currentTunnel = state.tunnels[0].id;
+  if (!state.currentTunnel) { appAlert("请先选择隧道"); return; }
+  const isEdit = !!edit;
+  openModal(isEdit ? "编辑路由" : "添加路由", `
     <div class="form-row suggest-wrap">
       <label for="rt-host">公网域名（如 nas.example.com）</label>
       <input id="rt-host" type="text" autocomplete="off" placeholder="子域名必须属于账号内已有 Zone">
       <div class="suggest" id="rt-suggest" role="listbox"></div>
     </div>
     <div class="form-row">
-      <label for="rt-type">内网服务协议</label>
-      <select id="rt-type">
-        <option value="http" selected>HTTP（大多数 NAS 服务的默认状态）</option>
-        <option value="https">HTTPS（服务本身开启了 TLS）</option>
-      </select>
+      <label>内网服务协议</label>
+      <div id="rt-type"></div>
     </div>
     <div class="form-row">
       <label for="rt-service">内网服务地址（如 127.0.0.1:8300）</label>
@@ -396,21 +459,34 @@ function openRouteModal() {
       <input id="rt-notls" type="checkbox">
       <label for="rt-notls">忽略上游自签证书校验（内网服务用自签证书时必须勾选，否则无法连通）</label>
     </div>
-    <p class="hint">访客到 Cloudflare 的一段始终是 HTTPS（自动配证书），此处协议仅指 NAS 内部最后一跳。保存时自动匹配 DNS Zone 并写入 CNAME 记录；同名记录已存在会被覆盖。连接器运行中会自动热重启使新路由生效（约几秒）。</p>`,
+    <p class="hint">访客到 Cloudflare 的一段始终是 HTTPS（自动配证书），此处协议仅指 NAS 内部最后一跳。保存时自动匹配 DNS Zone 并写入 CNAME 记录${isEdit ? "；改动公网域名会同步更新解析记录" : ""}。连接器运行中会自动热重启使变更生效（约几秒）。</p>`,
     async () => {
-      const type = $("#rt-type").value;
       let svc = $("#rt-service").value.trim();
-      if (!/^https?:\/\//i.test(svc)) svc = type + "://" + svc;
-      await api(`/api/routes/${state.currentTunnel}`, { method: "POST", body: JSON.stringify({
+      if (!/^https?:\/\//i.test(svc)) svc = rtSel.get() + "://" + svc;
+      const payload = JSON.stringify({
         hostname: $("#rt-host").value.trim(),
         service: svc,
         no_tls_verify: $("#rt-notls").checked,
-      })});
+      });
+      if (isEdit) await api(`/api/routes/${edit.id}`, { method: "PUT", body: payload });
+      else await api(`/api/routes/${state.currentTunnel}`, { method: "POST", body: payload });
       loadRoutes();
     });
-  $("#rt-type").addEventListener("change", () => {
-    $("#rt-notls-row").hidden = $("#rt-type").value !== "https";
+  // 自建协议下拉（buildSelect 组件）：弃用原生 select（弹层不可主题化、无下拉提示）。
+  const rtSel = buildSelect($("#rt-type"), {
+    options: [
+      { val: "http", label: "HTTP · 大多数 NAS 服务的默认状态" },
+      { val: "https", label: "HTTPS · 服务本身开启了 TLS" },
+    ],
+    value: isEdit && /^https:\/\//i.test(edit.service) ? "https" : "http",
+    onChange: v => { $("#rt-notls-row").hidden = v !== "https"; },
   });
+  $("#rt-notls-row").hidden = rtSel.get() !== "https";
+  if (isEdit) {
+    $("#rt-host").value = edit.hostname;
+    $("#rt-service").value = edit.service.replace(/^https?:\/\//i, "");
+    $("#rt-notls").checked = !!edit.no_tls_verify;
+  }
   // 账号内已绑定域名提示（真机反馈：避免记错域名）。
   // 弃用原生 datalist（移动端全屏白板、不可样式化），自建主题建议下拉：
   // 聚焦/输入时按「最后一个点之后的前缀」过滤 zone，点选自动拼成 子域名.zone。
@@ -418,6 +494,7 @@ function openRouteModal() {
   let zones = [], activeIdx = -1;
   const closeSuggest = () => { suggest.innerHTML = ""; activeIdx = -1; };
   const applyZone = zone => {
+    if (!zone) return;
     const v = hostInput.value.trim();
     const dot = v.indexOf(".");
     hostInput.value = (dot > 0 ? v.slice(0, dot) + "." : "") + zone;
@@ -432,14 +509,15 @@ function openRouteModal() {
     activeIdx = -1;
     suggest.innerHTML = matches.map(z =>
       `<div class="suggest-item" role="option" data-zone="${esc(z)}">${esc(z)}</div>`).join("");
-    $all(".suggest-item").forEach(el => {
+    // 只挂本容器内的建议项：全局选会误伤页面其它 .suggest-item（如协议下拉，曾致主机名变 nas.undefined）
+    suggest.querySelectorAll(".suggest-item").forEach(el => {
       el.onclick = () => applyZone(el.dataset.zone);
     });
   };
   hostInput.addEventListener("input", renderSuggest);
   hostInput.addEventListener("focus", renderSuggest);
   hostInput.addEventListener("keydown", e => {
-    const items = $all(".suggest-item");
+    const items = [...suggest.querySelectorAll(".suggest-item")];
     if (!items.length) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -552,11 +630,13 @@ function initLogsUI() {
 }
 
 /* ---- 设置页 ---- */
+let protocolSel = null, edgeSel = null;
+
 async function loadSettings() {
   try {
     const s = await api("/api/settings");
-    $("#set-protocol").value = s.connector_protocol || "http2";
-    $("#set-edge").value = s.edge_ip_version || "auto";
+    protocolSel.set(s.connector_protocol || "http2");
+    edgeSel.set(s.edge_ip_version || "auto");
     $("#set-autostart").checked = s.auto_start === "1";
   } catch (e) { /* 保持默认值 */ }
 }
@@ -577,12 +657,20 @@ function switchView(name, arg) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  // 建议下拉全局外点关闭（单监听，不随弹窗开启累积）
+  // 建议下拉全局外点关闭（单监听，不随弹窗开启累积）；
+  // .select-pop（自建下拉弹层）同样走外点关闭，且不会被 suggest 清空逻辑误伤
   document.addEventListener("click", e => {
     if (!e.target.closest(".suggest-wrap")) {
-      $all(".suggest").forEach(el => { el.innerHTML = ""; });
+      $all(".suggest-wrap .suggest").forEach(el => { el.innerHTML = ""; });
+    }
+    if (!e.target.closest(".select-wrap")) {
+      $all(".select-pop").forEach(el => { el.hidden = true; });
     }
   });
+  protocolSel = buildSelect($("#set-protocol"), { options: [
+    { val: "http2", label: "HTTP/2（推荐）" }, { val: "quic", label: "QUIC" }] });
+  edgeSel = buildSelect($("#set-edge"), { options: [
+    { val: "auto", label: "自动" }, { val: "4", label: "仅 IPv4" }, { val: "6", label: "仅 IPv6" }] });
   initBackup();
   $("#login-card").addEventListener("submit", doLogin);
   $("#logout-btn").addEventListener("click", async () => {
@@ -595,23 +683,19 @@ document.addEventListener("DOMContentLoaded", () => {
   $all(".nav-btn").forEach(b =>
     b.addEventListener("click", () => switchView(b.dataset.view)));
   $("#tunnel-new-btn").addEventListener("click", openTunnelModal);
-  $("#route-add-btn").addEventListener("click", openRouteModal);
+  $("#route-add-btn").addEventListener("click", () => openRouteModal());
   initLogsUI();
   $("#btn-cred-back").addEventListener("click", () => switchView("credentials"));
   // 教程入口动态渲染在凭据表单与已配置卡片中，走事件委托（两个入口 id 同前缀）
   $("#cred-body").addEventListener("click", e => {
     if (e.target.closest("[id^='link-cred-guide']")) switchView("cred-help");
   });
-  $("#route-tunnel-select").addEventListener("change", e => {
-    state.currentTunnel = e.target.value;
-    loadRoutes();
-  });
   $("#set-save").addEventListener("click", async () => {
     const msg = $("#set-msg");
     try {
       await api("/api/settings", { method: "PUT", body: JSON.stringify({
-        connector_protocol: $("#set-protocol").value,
-        edge_ip_version: $("#set-edge").value,
+        connector_protocol: protocolSel.get(),
+        edge_ip_version: edgeSel.get(),
         auto_start: $("#set-autostart").checked ? "1" : "0",
       })});
       msg.textContent = "已保存";

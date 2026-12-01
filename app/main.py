@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.13"
+APP_VERSION = "0.4.0-beta.14"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -325,8 +325,8 @@ def _start_tunnel(tunnel_id: str) -> dict:
     account_id, client = _client()
     with db() as conn:
         routes = [dict(r) for r in conn.execute(
-            "SELECT hostname, service, no_tls_verify FROM routes WHERE tunnel_id=?",
-            (tunnel_id,)).fetchall()]
+            "SELECT hostname, service, no_tls_verify FROM routes "
+            "WHERE tunnel_id=? AND paused=0", (tunnel_id,)).fetchall()]
         protocol = get_setting(conn, "connector_protocol", "http2")
         edge_ip = get_setting(conn, "edge_ip_version", "auto")
     cf_token = _cf_call(client.tunnel_token, account_id, tunnel_id)
@@ -385,7 +385,7 @@ def routes_list(request: Request, tunnel_id: str):
     require_auth(request)
     with db() as conn:
         items = [dict(r) for r in conn.execute(
-            "SELECT id, tunnel_id, hostname, service, no_tls_verify, created_at "
+            "SELECT id, tunnel_id, hostname, service, no_tls_verify, paused, created_at "
             "FROM routes WHERE tunnel_id=? ORDER BY id", (tunnel_id,)).fetchall()]
     return {"items": items}
 
@@ -429,6 +429,68 @@ def routes_add(request: Request, tunnel_id: str, body: dict):
     reloaded = _reload_connector(tunnel_id)
     return {"ok": True, "zone": zone["name"], "dns_record": record.get("id", ""),
             "reloaded": reloaded}
+
+
+@app.put("/api/routes/{route_id}")
+def routes_update(request: Request, route_id: int, body: dict):
+    """编辑路由：改服务地址/协议/自签勾选直接生效；改公网域名时同步更新 CNAME
+    （新域名写入，旧域名记录尽力删除，删除失败不阻塞编辑）。"""
+    require_auth(request)
+    hostname = (body.get("hostname") or "").strip().lower()
+    service = (body.get("service") or "").strip()
+    no_tls = 1 if body.get("no_tls_verify") else 0
+    if not hostname or "." not in hostname:
+        raise HTTPException(status_code=400, detail="公网域名格式不正确")
+    if not service:
+        raise HTTPException(status_code=400, detail="内网服务地址必填")
+    if not (service.startswith("http://") or service.startswith("https://")):
+        service = "http://" + service
+    with db() as conn:
+        row = conn.execute("SELECT * FROM routes WHERE id=?", (route_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="路由不存在")
+    tunnel_id = row["tunnel_id"]
+    hostname_changed = hostname != row["hostname"]
+    dns_record, zone_name = "", ""
+    if hostname_changed:
+        account_id, client = _client()
+        zone = _cf_call(client.match_zone, hostname)
+        if not zone:
+            raise HTTPException(
+                status_code=400,
+                detail=f"没有找到覆盖 {hostname} 的 DNS Zone：请确认该域名已添加到此 Cloudflare 账号")
+        record = _cf_call(client.upsert_cname, zone["id"], hostname, tunnel_id,
+                          overwrite=True)
+        dns_record, zone_name = record.get("id", ""), zone["name"]
+        try:
+            old_zone = _cf_call(client.match_zone, row["hostname"])
+            if old_zone:
+                _cf_call(client.delete_cname, old_zone["id"], row["hostname"])
+        except Exception:
+            pass  # 旧 CNAME 删不掉不影响编辑生效，新记录已指向隧道
+    with db() as conn:
+        conn.execute(
+            "UPDATE routes SET hostname=?, service=?, no_tls_verify=? WHERE id=?",
+            (hostname, service, no_tls, route_id))
+    reloaded = _reload_connector(tunnel_id)
+    return {"ok": True, "zone": zone_name, "dns_record": dns_record,
+            "reloaded": reloaded}
+
+
+@app.post("/api/routes/{route_id}/pause")
+def routes_pause(request: Request, route_id: int, body: dict):
+    """暂停/恢复路由：暂停时仅从 ingress 规则摘除（连接器热重启生效），
+    DNS 解析记录与本地路由配置均保留，恢复即时可用。"""
+    require_auth(request)
+    paused = 1 if body.get("paused") else 0
+    with db() as conn:
+        row = conn.execute("SELECT tunnel_id FROM routes WHERE id=?",
+                           (route_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="路由不存在")
+        conn.execute("UPDATE routes SET paused=? WHERE id=?", (paused, route_id))
+    reloaded = _reload_connector(row["tunnel_id"])
+    return {"ok": True, "reloaded": reloaded}
 
 
 @app.delete("/api/routes/{route_id}")

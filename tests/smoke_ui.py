@@ -56,6 +56,8 @@ try:
         page = browser.new_page(viewport={"width": 1280, "height": 800})
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
+        bad = []
+        page.on("response", lambda r: bad.append(f"{r.status} {r.url}") if r.status >= 400 else None)
 
         page.goto(BASE + "/", wait_until="networkidle")
         check("登录卡渲染", page.is_visible("#login-card"))
@@ -77,7 +79,10 @@ try:
         page.click("#btn-cred-back")
         page.wait_for_selector("#view-credentials:not([hidden])", timeout=8000)
         check("教程返回凭据页", True)
-        page.click('.nav-btn[data-view="credentials"]')
+        # 等凭据 GET 响应真到位再填表：networkidle 可能在 fetch 发出前就放行，
+        # 抢填会被异步重渲染替换节点丢值（表现为 400 必填误报，曾长期偶发）。
+        with page.expect_response("**/api/credentials", timeout=8000):
+            page.click('.nav-btn[data-view="credentials"]')
         page.fill("#cred-account", "acct-1")
         page.fill("#cred-token", "user-api-token")
         page.click("#cred-save")
@@ -87,6 +92,13 @@ try:
         except Exception as e:
             page.screenshot(path=f"{OUT}/ui-cred-fail.png")
             print("  cred body:", page.inner_text("#cred-body")[:200])
+            print("  cred msg:", page.inner_text("#cred-msg")
+                  if page.locator("#cred-msg").count() else "NO MSG EL")
+            print("  account node:", page.locator("#cred-account").count(),
+                  "value:", page.input_value("#cred-account")
+                  if page.locator("#cred-account").count() else "-")
+            print("  bad responses:", bad)
+            print("  js errors:", errors[:5])
             raise
         page.screenshot(path=f"{OUT}/ui-credentials.png")
 
@@ -101,25 +113,66 @@ try:
 
         # 路由页（含自建域名建议下拉：点选自动拼 子域名.zone）
         page.click('.nav-btn[data-view="routes"]')
+        page.wait_for_selector("#route-tunnel-select .select-btn", timeout=8000)
         page.click("#route-add-btn")
         page.focus("#rt-host")
-        page.wait_for_selector(".suggest-item", timeout=8000)
-        check("域名建议下拉渲染", "example.com" in page.inner_text(".suggest-item"))
+        try:
+            page.wait_for_selector("#rt-suggest .suggest-item", timeout=8000)
+        except Exception:
+            page.screenshot(path=f"{OUT}/ui-route-modal-fail.png")
+            print("  modal mask hidden:", page.get_attribute("#modal-mask", "hidden"))
+            print("  modal body len:", len(page.inner_html("#modal-body")))
+            print("  modal body head:", page.inner_html("#modal-body")[:300])
+            print("  zones hint:", page.inner_text("#rt-zones")
+                  if page.locator("#rt-zones").count() else "NO HINT")
+            print("  bad responses:", bad)
+            print("  js errors:", errors[:5])
+            raise
+        check("域名建议下拉渲染", "example.com" in page.inner_text("#rt-suggest .suggest-item"))
         page.type("#rt-host", "nas.")
         page.wait_for_timeout(200)
-        page.click(".suggest-item")
+        page.click("#rt-suggest .suggest-item")
         check("点选拼接子域名", page.input_value("#rt-host") == "nas.example.com",
               page.input_value("#rt-host"))
         page.fill("#rt-service", "127.0.0.1:8300")
         check("HTTP 协议默认隐藏自签勾选", page.locator("#rt-notls-row").is_hidden())
-        page.select_option("#rt-type", "https")
+        page.click("#rt-type .select-btn")
+        page.wait_for_selector('#rt-type .suggest-item[data-val="https"]', state="visible", timeout=4000)
+        check("协议下拉主题化渲染", "HTTPS" in page.inner_text("#rt-type .select-pop"))
+        page.click('#rt-type .suggest-item[data-val="https"]')
         check("HTTPS 亮出自签勾选", page.locator("#rt-notls-row").is_visible())
-        page.select_option("#rt-type", "http")
+        page.click("#rt-type .select-btn")
+        page.click('#rt-type .suggest-item[data-val="http"]')
+        check("HTTP 收起自签勾选", page.locator("#rt-notls-row").is_hidden())
         page.click("#modal-ok")
         page.wait_for_selector("text=nas.example.com", timeout=8000)
         check("路由卡渲染", True)
+        try:
+            page.wait_for_selector(".route-svc .proto", timeout=4000)
+        except Exception:
+            print("  route list html:", page.inner_html("#route-list")[:400])
+            print("  confirm text:", page.inner_text("#confirm-text"))
+            print("  bad responses:", bad)
+            print("  js errors:", errors[:5])
+            raise
         check("协议徽章渲染", page.inner_text(".route-svc .proto") == "HTTP"
               and "127.0.0.1:8300" in page.inner_text(".svc-chip"))
+        check("暂停胶囊初始态", page.inner_text("[data-rpause]").strip() == "已启用")
+        page.click("[data-rpause]")
+        page.wait_for_selector(".route-card.paused", timeout=8000)
+        check("暂停胶囊生效", page.inner_text("[data-rpause]").strip() == "已暂停"
+              and "已暂停（DNS 与配置保留" in page.inner_text(".route-card .meta"))
+        page.click("[data-rpause]")
+        page.wait_for_selector(".route-card:not(.paused)", timeout=8000)
+        check("恢复路由生效", page.inner_text("[data-rpause]").strip() == "已启用")
+        page.click("[data-redit]")
+        page.wait_for_selector("#rt-host", timeout=8000)
+        check("编辑弹窗预填", page.input_value("#rt-host") == "nas.example.com"
+              and page.input_value("#rt-service") == "127.0.0.1:8300")
+        page.fill("#rt-service", "127.0.0.1:9999")
+        page.click("#modal-ok")
+        page.wait_for_selector("text=127.0.0.1:9999", timeout=8000)
+        check("编辑保存生效", True)
         page.screenshot(path=f"{OUT}/ui-routes.png")
 
         # 日志页（未启动连接器，状态徽章应显示已停止；工具条三件套可用）

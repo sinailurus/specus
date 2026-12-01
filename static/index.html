@@ -70,7 +70,7 @@
       <h2>路由</h2>
       <div class="panel route-tools">
         <label class="inline-label">隧道</label>
-        <select id="route-tunnel-select" class="input"></select>
+        <div id="route-tunnel-select" class="route-tools-select"></div>
         <button id="route-add-btn" class="btn primary small">添加路由</button>
       </div>
       <div id="route-list" class="card-list"></div>
@@ -95,19 +95,12 @@
       <div class="panel">
         <h3>连接器选项</h3>
         <div class="form-row">
-          <label for="set-protocol">传输协议（QUIC 在部分网络受限，默认 HTTP/2）</label>
-          <select id="set-protocol" class="input">
-            <option value="http2">HTTP/2（推荐）</option>
-            <option value="quic">QUIC</option>
-          </select>
+          <label>传输协议（QUIC 在部分网络受限，默认 HTTP/2）</label>
+          <div id="set-protocol"></div>
         </div>
         <div class="form-row">
-          <label for="set-edge">边缘 IP 版本</label>
-          <select id="set-edge" class="input">
-            <option value="auto">自动</option>
-            <option value="4">仅 IPv4</option>
-            <option value="6">仅 IPv6</option>
-          </select>
+          <label>边缘 IP 版本</label>
+          <div id="set-edge"></div>
         </div>
         <div class="form-row check-row">
           <input id="set-autostart" type="checkbox">
@@ -135,7 +128,9 @@
       </div>
       <div class="panel">
         <h3>关于</h3>
-        <p class="hint">Specus <span id="about-version"></span> · 本项目在开发过程中使用了 AI 辅助。</p>
+        <p class="hint">Specus <span id="about-version"></span> · PolyForm NC 1.0.0<br>
+        Copyright (c) 2026 sinailurus · 本项目在开发过程中使用了 AI 辅助，版权与最终决定权归仓库所有者。<br>
+        完整许可文本见仓库 <a href="https://github.com/sinailurus/specus/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a></p>
         <p class="hint">数据（数据库与密钥）全部保存在本地数据目录，不上传任何信息到开发者侧。</p>
         <p class="hint"><a href="/assets/privacy-policy.html" target="_blank" rel="noopener">隐私政策</a> · <a href="/assets/terms.html" target="_blank" rel="noopener">使用条款</a></p>
       </div>
