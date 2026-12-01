@@ -116,10 +116,21 @@ try:
         check("路由卡渲染", True)
         page.screenshot(path=f"{OUT}/ui-routes.png")
 
-        # 日志页（未启动连接器，状态徽章应显示已停止）
+        # 日志页（未启动连接器，状态徽章应显示已停止；工具条三件套可用）
         page.click('.nav-btn[data-view="logs"]')
         page.wait_for_timeout(2500)
         check("日志状态徽章", "已停止" in page.inner_text("#log-status"))
+        check("实时刷新胶囊默认开", "开" in page.inner_text("#log-live")
+              and page.get_attribute("#log-live", "aria-pressed") == "true")
+        page.click("#log-live")
+        check("关闭后暂停提示", "已暂停" in page.inner_text("#log-msg")
+              and page.get_attribute("#log-live", "aria-pressed") == "false")
+        page.click("#log-live")
+        page.wait_for_timeout(2500)
+        check("重开后继续刷新", "实时刷新 · 开" == page.inner_text("#log-live"))
+        page.click("#log-copy")
+        page.wait_for_selector("#log-msg:text('剪贴板')", timeout=4000)
+        check("一键复制反馈", True)
 
         # 设置页保存
         page.click('.nav-btn[data-view="settings"]')

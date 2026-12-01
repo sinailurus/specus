@@ -26,7 +26,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const state = { tunnels: [], currentTunnel: "", logOffset: 0, logTimer: null };
+const state = { tunnels: [], currentTunnel: "", logOffset: 0, logTimer: null, logLive: true };
 
 /* ---- 数据备份 ---- */
 function refreshRollback() {
@@ -451,29 +451,84 @@ function openRouteModal() {
 }
 
 /* ---- 日志页 ---- */
+async function pullLogs() {
+  try {
+    const data = await api(`/api/logs?offset=${state.logOffset}`);
+    state.logOffset = data.offset;
+    if (data.lines.length) {
+      $("#log-box").textContent += data.lines.join("\n") + "\n";
+      $("#log-box").scrollTop = $("#log-box").scrollHeight;
+    }
+    const c = data.connector;
+    const el = $("#log-status");
+    el.textContent = c.running ? "连接器运行中" : "连接器已停止";
+    el.className = "badge " + (c.running ? "ok" : "off");
+  } catch (e) { /* 轮询失败静默，下轮重试 */ }
+}
+
 function startLogPolling() {
   stopLogPolling();
-  const pull = async () => {
-    try {
-      const data = await api(`/api/logs?offset=${state.logOffset}`);
-      state.logOffset = data.offset;
-      if (data.lines.length) {
-        $("#log-box").textContent += data.lines.join("\n") + "\n";
-        $("#log-box").scrollTop = $("#log-box").scrollHeight;
-      }
-      const c = data.connector;
-      const el = $("#log-status");
-      el.textContent = c.running ? "连接器运行中" : "连接器已停止";
-      el.className = "badge " + (c.running ? "ok" : "off");
-    } catch (e) { /* 轮询失败静默，下轮重试 */ }
-  };
   state.logOffset = 0;
+  state.logLive = true;
+  syncLogPill();
   $("#log-box").textContent = "";
-  pull();
-  state.logTimer = setInterval(pull, 2000);
+  pullLogs();
+  state.logTimer = setInterval(pullLogs, 2000);
 }
 function stopLogPolling() {
   if (state.logTimer) { clearInterval(state.logTimer); state.logTimer = null; }
+}
+
+function syncLogPill() {
+  const el = $("#log-live");
+  el.classList.toggle("on", state.logLive);
+  el.setAttribute("aria-pressed", String(state.logLive));
+  el.textContent = state.logLive ? "实时刷新 · 开" : "实时刷新 · 关";
+}
+
+function initLogsUI() {
+  /* 实时刷新开关：关=暂停拉取与滚动（截图/定位用），重开会补齐期间日志 */
+  $("#log-live").addEventListener("click", () => {
+    state.logLive = !state.logLive;
+    syncLogPill();
+    const msg = $("#log-msg");
+    if (state.logLive) {
+      pullLogs();
+      state.logTimer = setInterval(pullLogs, 2000);
+      msg.textContent = "";
+    } else {
+      stopLogPolling();
+      msg.textContent = "已暂停，重新打开会补齐期间日志";
+    }
+  });
+  $("#log-copy").addEventListener("click", async () => {
+    const msg = $("#log-msg");
+    const text = $("#log-box").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      msg.textContent = "已复制到剪贴板";
+    } catch (e) {
+      /* 局域网 HTTP 环境无 Clipboard API，退回 execCommand */
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      msg.textContent = "已复制到剪贴板";
+    }
+  });
+  $("#log-export").addEventListener("click", () => {
+    const text = $("#log-box").textContent || "(日志为空)";
+    const d = new Date(), pad = n => String(n).padStart(2, "0");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    a.download = `specus-log-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.txt`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
 }
 
 /* ---- 设置页 ---- */
@@ -521,6 +576,7 @@ document.addEventListener("DOMContentLoaded", () => {
     b.addEventListener("click", () => switchView(b.dataset.view)));
   $("#tunnel-new-btn").addEventListener("click", openTunnelModal);
   $("#route-add-btn").addEventListener("click", openRouteModal);
+  initLogsUI();
   $("#btn-cred-back").addEventListener("click", () => switchView("credentials"));
   // 教程入口动态渲染在凭据表单与已配置卡片中，走事件委托（两个入口 id 同前缀）
   $("#cred-body").addEventListener("click", e => {
