@@ -348,14 +348,21 @@ async function loadRoutes() {
   if (!tid) return;
   const data = await api(`/api/routes/${tid}`).catch(() => ({ items: [] }));
   const list = $("#route-list");
-  list.innerHTML = data.items.length ? data.items.map(r => `
+  list.innerHTML = data.items.length ? data.items.map(r => {
+    const https = /^https:\/\//i.test(r.service);
+    const addr = r.service.replace(/^https?:\/\//i, "");
+    return `
     <div class="card">
       <div class="grow">
-        <div class="name">${esc(r.hostname)} → ${esc(r.service)}</div>
+        <div class="name">${esc(r.hostname)}</div>
+        <div class="route-svc"><span class="svc-arrow">→</span>
+          <span class="svc-chip mono"><span class="proto ${https ? "https" : "http"}">${https ? "HTTPS" : "HTTP"}</span>${esc(addr)}</span>
+        </div>
         <div class="meta">${r.no_tls_verify ? "忽略上游自签证书校验 · " : ""}添加于 ${(r.created_at || "").slice(0, 10)}</div>
       </div>
       <div class="ops"><button class="btn small danger-btn" data-rdel="${r.id}">删除</button></div>
-    </div>`).join("")
+    </div>`;
+  }).join("")
     : `<div class="card"><span class="meta">该隧道还没有路由。添加公网域名后会自动写入对应的 CNAME 记录。</span></div>`;
   $all("[data-rdel]").forEach(b => b.onclick = () => openConfirm(
     "删除路由", "确定删除该路由？将同时删除 Cloudflare 上的 CNAME 解析记录；连接器运行中会自动热重启（约几秒）。",
@@ -375,22 +382,35 @@ function openRouteModal() {
       <div class="suggest" id="rt-suggest" role="listbox"></div>
     </div>
     <div class="form-row">
+      <label for="rt-type">内网服务协议</label>
+      <select id="rt-type">
+        <option value="http" selected>HTTP（大多数 NAS 服务的默认状态）</option>
+        <option value="https">HTTPS（服务本身开启了 TLS）</option>
+      </select>
+    </div>
+    <div class="form-row">
       <label for="rt-service">内网服务地址（如 127.0.0.1:8300）</label>
       <input id="rt-service" type="text" placeholder="127.0.0.1:8080">
     </div>
-    <div class="form-row check-row">
+    <div class="form-row check-row" id="rt-notls-row" hidden>
       <input id="rt-notls" type="checkbox">
-      <label for="rt-notls">忽略上游自签证书校验（服务用 HTTPS 但证书是自签时勾选；先用 HTTP 更省心）</label>
+      <label for="rt-notls">忽略上游自签证书校验（内网服务用自签证书时必须勾选，否则无法连通）</label>
     </div>
-    <p class="hint">保存时自动匹配 DNS Zone 并写入 CNAME 记录；同名记录已存在会被覆盖。连接器运行中会自动热重启使新路由生效（约几秒）。</p>`,
+    <p class="hint">访客到 Cloudflare 的一段始终是 HTTPS（自动配证书），此处协议仅指 NAS 内部最后一跳。保存时自动匹配 DNS Zone 并写入 CNAME 记录；同名记录已存在会被覆盖。连接器运行中会自动热重启使新路由生效（约几秒）。</p>`,
     async () => {
+      const type = $("#rt-type").value;
+      let svc = $("#rt-service").value.trim();
+      if (!/^https?:\/\//i.test(svc)) svc = type + "://" + svc;
       await api(`/api/routes/${state.currentTunnel}`, { method: "POST", body: JSON.stringify({
         hostname: $("#rt-host").value.trim(),
-        service: $("#rt-service").value.trim(),
+        service: svc,
         no_tls_verify: $("#rt-notls").checked,
       })});
       loadRoutes();
     });
+  $("#rt-type").addEventListener("change", () => {
+    $("#rt-notls-row").hidden = $("#rt-type").value !== "https";
+  });
   // 账号内已绑定域名提示（真机反馈：避免记错域名）。
   // 弃用原生 datalist（移动端全屏白板、不可样式化），自建主题建议下拉：
   // 聚焦/输入时按「最后一个点之后的前缀」过滤 zone，点选自动拼成 子域名.zone。

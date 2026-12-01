@@ -257,6 +257,47 @@ input[type="checkbox"]:checked::after {
   background: var(--accent-weak);
 }
 .pill-toggle.on::before { background: var(--accent); }
+
+/* ---- 路由卡：域名主标题 + 服务地址胶囊（灰=HTTP / 绿=HTTPS，零新增色相） ---- */
+.route-svc {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.svc-arrow { color: var(--accent); margin-right: 4px; }
+.svc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .28);
+  color: #E9EFF5;
+  font-size: 12.5px;
+  max-width: 100%;
+  word-break: break-all;
+}
+.proto {
+  flex: none;
+  padding: 1.5px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .5px;
+}
+.proto.http {
+  background: rgba(255, 255, 255, .14);
+  color: #F2F6FA;
+  border: 1px solid rgba(255, 255, 255, .4);
+}
+.proto.https {
+  background: rgba(70, 167, 88, .18);
+  color: #8FDC9F;
+  border: 1px solid rgba(70, 167, 88, .55);
+}
 .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .page-head h2 { margin: 0; }
 .panel {
