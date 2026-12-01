@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.15"
+APP_VERSION = "0.4.0-beta.16"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -385,7 +385,7 @@ def routes_list(request: Request, tunnel_id: str):
     require_auth(request)
     with db() as conn:
         items = [dict(r) for r in conn.execute(
-            "SELECT id, tunnel_id, hostname, service, no_tls_verify, paused, created_at "
+            "SELECT id, tunnel_id, hostname, service, no_tls_verify, paused, note, created_at "
             "FROM routes WHERE tunnel_id=? ORDER BY id", (tunnel_id,)).fetchall()]
     return {"items": items}
 
@@ -399,6 +399,12 @@ def zones_list(request: Request):
     return {"items": [{"name": z["name"], "id": z["id"]} for z in zones]}
 
 
+def _clean_note(body: dict) -> str:
+    """路由备注：可选，去首尾空白，超长截断到 60 字。"""
+    note = (body.get("note") or "").strip()
+    return note[:60]
+
+
 @app.post("/api/routes/{tunnel_id}")
 def routes_add(request: Request, tunnel_id: str, body: dict):
     """添加路由：匹配 Zone 并写 CNAME（已存在可覆盖），同时落本地路由表。"""
@@ -406,6 +412,7 @@ def routes_add(request: Request, tunnel_id: str, body: dict):
     hostname = (body.get("hostname") or "").strip().lower()
     service = (body.get("service") or "").strip()
     no_tls = 1 if body.get("no_tls_verify") else 0
+    note = _clean_note(body)
     overwrite = body.get("overwrite", True)
     if not hostname or "." not in hostname:
         raise HTTPException(status_code=400, detail="公网域名格式不正确")
@@ -424,8 +431,8 @@ def routes_add(request: Request, tunnel_id: str, body: dict):
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ")
     with db() as conn:
         conn.execute(
-            "INSERT INTO routes(tunnel_id, hostname, service, no_tls_verify, created_at) "
-            "VALUES (?, ?, ?, ?, ?)", (tunnel_id, hostname, service, no_tls, now))
+            "INSERT INTO routes(tunnel_id, hostname, service, no_tls_verify, note, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)", (tunnel_id, hostname, service, no_tls, note, now))
     reloaded = _reload_connector(tunnel_id)
     return {"ok": True, "zone": zone["name"], "dns_record": record.get("id", ""),
             "reloaded": reloaded}
@@ -439,6 +446,7 @@ def routes_update(request: Request, route_id: int, body: dict):
     hostname = (body.get("hostname") or "").strip().lower()
     service = (body.get("service") or "").strip()
     no_tls = 1 if body.get("no_tls_verify") else 0
+    note = _clean_note(body)
     if not hostname or "." not in hostname:
         raise HTTPException(status_code=400, detail="公网域名格式不正确")
     if not service:
@@ -470,8 +478,8 @@ def routes_update(request: Request, route_id: int, body: dict):
             pass  # 旧 CNAME 删不掉不影响编辑生效，新记录已指向隧道
     with db() as conn:
         conn.execute(
-            "UPDATE routes SET hostname=?, service=?, no_tls_verify=? WHERE id=?",
-            (hostname, service, no_tls, route_id))
+            "UPDATE routes SET hostname=?, service=?, no_tls_verify=?, note=? WHERE id=?",
+            (hostname, service, no_tls, note, route_id))
     reloaded = _reload_connector(tunnel_id)
     return {"ok": True, "zone": zone_name, "dns_record": dns_record,
             "reloaded": reloaded}

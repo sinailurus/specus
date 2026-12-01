@@ -9,7 +9,7 @@ DATA_DIR = os.environ.get("DATA_DIR") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"
 )
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def init_db() -> None:
@@ -37,6 +37,7 @@ def init_db() -> None:
                 service       TEXT NOT NULL,
                 no_tls_verify INTEGER NOT NULL DEFAULT 0,
                 paused        INTEGER NOT NULL DEFAULT 0,
+                note          TEXT NOT NULL DEFAULT '',
                 created_at    TEXT NOT NULL
             );
 
@@ -58,11 +59,14 @@ def init_db() -> None:
                 ("auto_start", "0"),
             ],
         )
-        # v1→v2 迁移：旧库的 routes 表补 paused 列（幂等，重复执行无副作用）。
+        # v1→v2/v3 迁移：旧库的 routes 表幂等补列（paused 暂停标记 / note 备注）
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(routes)")}
         if "paused" not in cols:
             conn.execute(
                 "ALTER TABLE routes ADD COLUMN paused INTEGER NOT NULL DEFAULT 0")
+        if "note" not in cols:
+            conn.execute(
+                "ALTER TABLE routes ADD COLUMN note TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager

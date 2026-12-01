@@ -136,6 +136,7 @@ try:
         check("点选拼接子域名", page.input_value("#rt-host") == "nas.example.com",
               page.input_value("#rt-host"))
         page.fill("#rt-service", "127.0.0.1:8300")
+        page.fill("#rt-note", "DSM 面板")
         check("HTTP 协议默认隐藏自签勾选", page.locator("#rt-notls-row").is_hidden())
         page.click("#rt-type .select-btn")
         page.wait_for_selector('#rt-type .suggest-item[data-val="https"]', state="visible", timeout=4000)
@@ -148,6 +149,7 @@ try:
         page.click("#modal-ok")
         page.wait_for_selector("text=nas.example.com", timeout=8000)
         check("路由卡渲染", True)
+        check("备注展示在卡片", "DSM 面板" in page.inner_text(".route-card .meta"))
         try:
             page.wait_for_selector(".route-svc .proto", timeout=4000)
         except Exception:
@@ -169,7 +171,8 @@ try:
         page.click("[data-redit]")
         page.wait_for_selector("#rt-host", timeout=8000)
         check("编辑弹窗预填", page.input_value("#rt-host") == "nas.example.com"
-              and page.input_value("#rt-service") == "127.0.0.1:8300")
+              and page.input_value("#rt-service") == "127.0.0.1:8300"
+              and page.input_value("#rt-note") == "DSM 面板")
         page.fill("#rt-service", "127.0.0.1:9999")
         page.click("#modal-ok")
         page.wait_for_selector("text=127.0.0.1:9999", timeout=8000)
@@ -227,6 +230,16 @@ try:
         check("取消后未触发下载", page.inner_text("#bk-msg").strip() == "")
 
         check("console 零报错", not errors, "; ".join(errors[:3]) + " | bad: " + "; ".join(bad[:6]))
+
+        # 手机 UA 顶栏：退出登录不得被顶出屏幕（beta.15 真机截图问题）
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(400)
+        box = page.locator("#logout-btn").bounding_box()
+        nav_box = page.locator("#app-nav").bounding_box()
+        check("手机顶栏退出按钮在屏内", box is not None and box["x"] >= 0
+              and box["x"] + box["width"] <= 390, str(box))
+        check("手机顶栏导航可收缩", nav_box is not None and nav_box["width"] <= 390, str(nav_box))
+        page.screenshot(path=f"{OUT}/ui-mobile-topbar.png")
         browser.close()
 finally:
     os.killpg(os.getpgid(proc.pid), 15)

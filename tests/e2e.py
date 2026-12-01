@@ -141,7 +141,8 @@ def main():
 
         # ---- 路由 ----
         code, d = c.req("POST", f"/api/routes/{tid}",
-                        {"hostname": "nas.example.com", "service": "127.0.0.1:8300"})
+                        {"hostname": "nas.example.com", "service": "127.0.0.1:8300",
+                         "note": "主面板入口"})
         check("写路由+自动 zone 匹配", code == 200 and d.get("zone") == "example.com", str(d))
         code, d = c.req("POST", f"/api/routes/{tid}",
                         {"hostname": "app.example.com", "service": "https://127.0.0.1:9443",
@@ -155,14 +156,18 @@ def main():
         check("no_tls 落库", any(r["no_tls_verify"] == 1 for r in d["items"]))
         check("service 自动补 http://", any(r["service"] == "http://127.0.0.1:8300" for r in d["items"]))
         check("https 协议原样保留", any(r["service"] == "https://127.0.0.1:9443" for r in d["items"]))
+        check("备注落库", any(r["note"] == "主面板入口" for r in d["items"]))
         rid = d["items"][0]["id"]
+        long_note = "很长的备注" * 12  # 60 字
         code, d = c.req("PUT", f"/api/routes/{rid}",
                         {"hostname": "nas.example.com", "service": "https://127.0.0.1:8443",
-                         "no_tls_verify": True})
+                         "no_tls_verify": True, "note": long_note + "超长截断"})
         check("编辑路由改服务", code == 200, str(d))
         code, d = c.req("GET", f"/api/routes/{tid}")
         check("编辑落库", any(r["service"] == "https://127.0.0.1:8443" and r["no_tls_verify"] == 1
                           for r in d["items"]))
+        code, d = c.req("GET", f"/api/routes/{tid}")
+        check("备注编辑与超长截断", any(len(r["note"]) == 60 for r in d["items"]))
         code, d = c.req("PUT", f"/api/routes/{rid}",
                         {"hostname": "web.example.com", "service": "http://127.0.0.1:9000"})
         check("编辑路由改域名（同步 CNAME）", code == 200, str(d))
