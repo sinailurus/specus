@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.6"
+APP_VERSION = "0.4.0-beta.7"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -249,6 +249,18 @@ def credentials_delete(request: Request):
 
 # ---------------------------------------------------------------- 隧道
 
+def _remote_source(t: dict) -> str:
+    """隧道配置来源：Cloudflare 对「本地配置」隧道会把 remote_config
+    返回为布尔 false 而非字典（真机实测），字段结构不可信，逐层防御。"""
+    rc = t.get("remote_config")
+    if not isinstance(rc, dict):
+        return "local"
+    cfg = rc.get("config")
+    if not isinstance(cfg, dict):
+        return "local"
+    return cfg.get("source") or "local"
+
+
 @app.get("/api/tunnels")
 def tunnels_list(request: Request):
     require_auth(request)
@@ -267,7 +279,7 @@ def tunnels_list(request: Request):
             "id": t["id"],
             "name": t.get("name", ""),
             "status": t.get("status", ""),
-            "remote": t.get("remote_config", {}).get("config", {}).get("source", "") or "local",
+            "remote": _remote_source(t),
             "routes": route_counts.get(t["id"], 0),
             "connector": bool(st.get("enabled")),
             "running": conn_status["running"] and conn_status["tunnel_id"] == t["id"],

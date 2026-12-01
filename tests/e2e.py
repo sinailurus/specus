@@ -39,8 +39,9 @@ def check(name, cond, extra=""):
 class Client:
     """带 cookie 的极简 HTTP 客户端。"""
 
-    def __init__(self):
+    def __init__(self, base=None):
         self.cookie = ""
+        self.base = base or BASE
 
     def req(self, method, path, body=None, raw_body=None, ctype=None, expect_json=True):
         headers = {"Content-Type": ctype or "application/json"}
@@ -50,7 +51,7 @@ class Client:
             data = json.dumps(body).encode() if body is not None else None
         else:
             data = raw_body
-        r = urllib.request.Request(BASE + path, method=method,
+        r = urllib.request.Request(self.base + path, method=method,
                                    data=data, headers=headers)
         try:
             resp = urllib.request.urlopen(r, timeout=10)
@@ -246,6 +247,35 @@ def main():
     finally:
         os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
         proc.wait(timeout=10)
+
+    # ---- 回归会话：畸形 CF 数据（2026-12-01 真机事故）----
+    # 真机实测：本地配置隧道的 remote_config 是布尔 false、connections 可为
+    # null，隧道列表曾因此 500。用带畸形数据的独立实例验证列表不再炸。
+    bad_env = dict(env, SPECUS_FAKE_CF_BAD_SHAPE="1")
+    bad_port = PORT + 1
+    bad_proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(bad_port),
+         "--no-proxy-headers"],
+        env=bad_env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True)
+    bc = Client(base=f"http://127.0.0.1:{bad_port}")
+    try:
+        for _ in range(30):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{bad_port}/api/health", timeout=2)
+                break
+            except Exception:
+                time.sleep(0.5)
+        code, _ = bc.req("POST", "/api/login", {"password": "test123"})
+        code, _ = bc.req("POST", "/api/credentials",
+                         {"account_id": "acct-1", "token": "user-api-token"})
+        code, d = bc.req("GET", "/api/tunnels")
+        bad = [i for i in d.get("items", []) if i["id"] == "fake-bad"]
+        check("畸形 remote_config 不炸列表", code == 200 and bad
+              and bad[0]["remote"] == "local", str(d)[:120])
+    finally:
+        os.killpg(os.getpgid(bad_proc.pid), signal.SIGTERM)
+        bad_proc.wait(timeout=10)
 
     print(f"\n结果：{PASS} 通过 / {FAIL} 失败")
     sys.exit(1 if FAIL else 0)

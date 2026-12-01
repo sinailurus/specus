@@ -10,6 +10,7 @@
 传输层用标准库 urllib，不引入第三方 HTTP 依赖。
 """
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -231,6 +232,14 @@ class FakeTransport:
             "token_valid": True,
         }
         self._seq = 1000
+        # 回归开关：模拟真机畸形数据（本地配置隧道 remote_config 为布尔 false、
+        # connections 为 null），见 tests/e2e.py 隧道列表回归项。
+        if os.environ.get("SPECUS_FAKE_CF_BAD_SHAPE") == "1":
+            self.state["tunnels"].append({
+                "id": "fake-bad", "name": "bad-shape", "status": "down",
+                "created_at": "2026-12-01T00:00:00Z", "account_id": "acct-1",
+                "remote_config": False, "connections": None,
+            })
 
     def _next_id(self) -> str:
         self._seq += 1
