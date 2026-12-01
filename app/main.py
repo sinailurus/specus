@@ -18,9 +18,11 @@ from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
 APP_VERSION = "0.4.0-beta.1"
-LOGIN_MAX_FAILS = 5
+LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
+LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
 _LOGIN_FAILS: dict[str, tuple[int, float]] = {}
+_LOGIN_GLOBAL: list = [0, 0.0]  # [全局失败数, 全局锁定截止时间]
 
 init_db()
 
@@ -74,18 +76,31 @@ def login(request: Request, body: dict):
         return {"ok": True, "msg": "未启用密码保护"}
     ip = _client_ip(request)
     now = time.time()
+    # 全局锁优先：分布式撞库换 IP 也绕不过
+    if now < _LOGIN_GLOBAL[1]:
+        remain = int((_LOGIN_GLOBAL[1] - now) // 60) + 1
+        raise HTTPException(status_code=429,
+                            detail=f"密码错误次数过多，已全局锁定，请约 {remain} 分钟后再试")
     fails, lock_until = _LOGIN_FAILS.get(ip, (0, 0.0))
     if now < lock_until:
         remain = int((lock_until - now) // 60) + 1
         raise HTTPException(status_code=429, detail=f"密码错误次数过多，请约 {remain} 分钟后再试")
     if not isinstance(body.get("password"), str) or not auth.check_password(body["password"]):
         fails += 1
+        _LOGIN_GLOBAL[0] += 1
+        if _LOGIN_GLOBAL[0] >= LOGIN_GLOBAL_MAX:
+            _LOGIN_GLOBAL[0] = 0
+            _LOGIN_GLOBAL[1] = now + LOGIN_LOCK_SECONDS
+            _LOGIN_FAILS.clear()
+            raise HTTPException(status_code=429,
+                                detail="密码错误次数过多，已全局锁定 15 分钟")
         if fails >= LOGIN_MAX_FAILS:
             _LOGIN_FAILS[ip] = (0, now + LOGIN_LOCK_SECONDS)
             raise HTTPException(status_code=429, detail="密码错误次数过多，已锁定 15 分钟")
         _LOGIN_FAILS[ip] = (fails, 0.0)
         raise HTTPException(status_code=401, detail="密码错误")
     _LOGIN_FAILS.pop(ip, None)
+    _LOGIN_GLOBAL[0] = 0
     resp = JSONResponse({"ok": True})
     _session_cookie(resp)
     return resp

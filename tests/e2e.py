@@ -87,7 +87,8 @@ def main():
                CLOUDFLARED_BIN=fake_bin,
                PYTHONPATH=ROOT)
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT),
+         "--no-proxy-headers"],
         env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True)
     c = Client()

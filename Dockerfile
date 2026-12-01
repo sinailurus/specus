@@ -6,7 +6,8 @@ ARG CLOUDFLARED_VERSION=2026.11.1
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     TZ=Asia/Shanghai \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    FORWARDED_ALLOW_IPS=
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tzdata gosu curl ca-certificates \
@@ -53,4 +54,6 @@ EXPOSE 8320
 HEALTHCHECK --interval=60s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8320/api/health', timeout=4)" || exit 1
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8320"]
+# --no-proxy-headers：不信任 X-Forwarded-* 头（防伪造头绕过登录限速；
+# 真实客户端 IP 由应用层读 CF-Connecting-IP，经 Cloudflare 访问时不受影响）
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8320", "--no-proxy-headers"]
