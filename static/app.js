@@ -182,16 +182,30 @@ function credFormHTML() {
       <input id="cred-token" type="password" placeholder="仅创建时可见，请粘贴完整 Token">
     </div>
     <button id="cred-save" class="btn primary small">保存并验证</button>
-    <p class="hint">保存时会先向 Cloudflare 验证 Token 有效性，再加密存入本地。</p>`;
+    <p id="cred-msg" class="hint" hidden style="color:var(--danger)"></p>
+    <p class="hint">保存时会先向 Cloudflare 验证 Token 有效性（最长约 20 秒），再加密存入本地。</p>`;
 }
 
 async function saveCredentials() {
-  await api("/api/credentials", { method: "POST", body: JSON.stringify({
-    account_id: $("#cred-account").value.trim(),
-    token: $("#cred-token").value.trim(),
-  })});
-  renderCredentials();
-  loadTunnels();
+  const btn = $("#cred-save");
+  const msg = $("#cred-msg");
+  msg.hidden = true;
+  btn.disabled = true;
+  btn.textContent = "验证中…";
+  try {
+    await api("/api/credentials", { method: "POST", body: JSON.stringify({
+      account_id: $("#cred-account").value.trim(),
+      token: $("#cred-token").value.trim(),
+    })});
+    renderCredentials();
+    loadTunnels();
+  } catch (e) {
+    msg.textContent = e.message;
+    msg.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "保存并验证";
+  }
 }
 
 /* ---- 隧道页 ---- */
@@ -249,7 +263,8 @@ function renderTunnels(connector) {
     loadTunnels();
   });
   $all("[data-stop]").forEach(b => b.onclick = async () => {
-    await api(`/api/tunnels/${b.dataset.stop}/stop`, { method: "POST" });
+    try { await api(`/api/tunnels/${b.dataset.stop}/stop`, { method: "POST" }); }
+    catch (e) { alert(e.message); }
     loadTunnels();
   });
   $all("[data-routes]").forEach(b => b.onclick = () => switchView("routes", b.dataset.routes));
