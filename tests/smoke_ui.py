@@ -121,6 +121,14 @@ try:
         check("设置保存反馈", True)
         page.screenshot(path=f"{OUT}/ui-settings.png")
 
+        # 导出需二次确认（真机反馈 2026-12-01：不能点了就下载）
+        page.click("#bk-export")
+        page.wait_for_selector("#confirm-mask:not([hidden])", timeout=5000)
+        check("导出二次确认弹窗", "导出备份" in page.inner_text("#confirm-title"))
+        page.click("#confirm-mask [data-close]")
+        page.wait_for_timeout(300)
+        check("取消后未触发下载", page.inner_text("#bk-msg").strip() == "")
+
         check("console 零报错", not errors, "; ".join(errors[:3]))
         browser.close()
 finally:

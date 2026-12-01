@@ -36,13 +36,28 @@ function refreshRollback() {
 }
 
 function initBackup() {
+  // 导出走二次确认弹窗（仿 SubDeck）：避免误触直接下载
   $("#bk-export").addEventListener("click", () => {
-    window.open(`/api/export?sensitive=${$("#bk-sensitive").checked ? 1 : 0}`);
+    const sensitive = $("#bk-sensitive").checked;
+    openConfirm("导出备份",
+      sensitive
+        ? "将下载包含凭据密文的备份包（仅本机密钥可解）。确定导出？"
+        : "将下载不含凭据的备份包。确定导出？",
+      async () => {
+        window.open(`/api/export?sensitive=${sensitive ? 1 : 0}`);
+      });
   });
   $("#bk-import").addEventListener("change", async e => {
     const file = e.target.files[0];
     e.target.value = "";
     if (!file) return;
+    // 导入前二次确认（仿 SubDeck）：导入是覆盖式操作
+    openConfirm("导入备份",
+      `将用「${file.name}」覆盖当前数据（自动生成回滚存档）。确定导入？`,
+      async () => { await doImport(file); });
+  });
+
+  async function doImport(file) {
     const msg = $("#bk-msg");
     msg.hidden = false;
     msg.textContent = "导入中…";
@@ -61,7 +76,7 @@ function initBackup() {
     } catch (err) {
       msg.textContent = err.message;
     }
-  });
+  }
   $("#bk-rollback").addEventListener("click", async () => {
     const msg = $("#bk-msg");
     try {

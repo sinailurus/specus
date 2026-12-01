@@ -65,6 +65,11 @@ body {
 .login-sub { margin: 0 0 6px; font-size: 12.5px; color: var(--text-soft); }
 .login-error { margin: 0; font-size: 12.5px; color: var(--danger); }
 
+/* 正文内联链接（隐私政策 / 使用条款等入口）：一律接主题色，
+   不允许浏览器默认蓝（可见性差，UI 铁律：任何元素不裸用默认样式） */
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
 /* ---- 表单 ---- */
 .form-row { text-align: left; margin-bottom: 12px; }
 .form-row label { display: block; font-size: 12.5px; color: var(--text-soft); margin-bottom: 6px; }
