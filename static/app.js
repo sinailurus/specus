@@ -19,7 +19,9 @@ async function api(path, opts = {}) {
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
     const detail = data.detail;
-    throw new Error(typeof detail === "string" ? detail : "请求失败");
+    if (typeof detail === "string") throw new Error(detail);
+    // detail 非字符串（后端未捕获或网关错误）时至少带上状态码，便于定位
+    throw new Error("请求失败（HTTP " + resp.status + "）");
   }
   return data;
 }
