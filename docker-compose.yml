@@ -1,0 +1,47 @@
+# Specus Docker Compose 部署文件
+#
+# 用法：cp .env.example .env 并修改 AUTH_PASSWORD，然后 docker compose up -d
+#
+# 默认 host 网络：管理面板直接监听 NAS 的 8320 端口，
+# 回源地址填 127.0.0.1:端口 即可直达 NAS 本机服务，语义最直接。
+#
+# user: "0:0" 为推荐配置，请勿删除：容器以 root 启动后，
+# 入口脚本自动修正 /data 属主并降权为普通用户运行服务进程
+# （root 仅存在于启动瞬间，详见 README）。
+
+services:
+  specus:
+    image: ghcr.io/sinailurus/specus:latest
+    container_name: specus
+    restart: unless-stopped
+    user: "0:0"
+    network_mode: host
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - AUTH_PASSWORD=${AUTH_PASSWORD:-}
+      - DATA_DIR=/data
+    volumes:
+      - ${SPECUS_DATA:-./data}:/data
+
+# ---- Windows（Docker Desktop）用户备选配置 ----
+# Docker Desktop 的 host 网络指向虚拟机而非 Windows 本机，默认配置不适用。
+# 请注释掉上面的 network_mode: host，改用下面的 bridge 段：
+#
+# services:
+#   specus:
+#     image: ghcr.io/sinailurus/specus:latest
+#     container_name: specus
+#     restart: unless-stopped
+#     ports:
+#       - "${SPECUS_PORT:-8320}:8320"
+#     extra_hosts:
+#       - "host.docker.internal:host-gateway"
+#     environment:
+#       - TZ=${TZ:-Asia/Shanghai}
+#       - AUTH_PASSWORD=${AUTH_PASSWORD:-}
+#       - DATA_DIR=/data
+#     volumes:
+#       - ${SPECUS_DATA:-./data}:/data
+#
+# 此模式下，路由页的回源地址请填 host.docker.internal:端口
+# （host.docker.internal 在容器内指向 Windows 本机）。

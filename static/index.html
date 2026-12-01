@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Specus · Cloudflare Tunnel 管理器</title>
+<link rel="icon" type="image/png" href="/assets/icons/icon-32.png?v=0.1.0">
+<link rel="apple-touch-icon" href="/assets/icons/icon-180.png?v=0.1.0">
+<link rel="stylesheet" href="/assets/app.css?v=0.1.0">
+</head>
+<body>
+<!-- 登录视图 -->
+<div id="view-login" class="login-mask">
+  <form id="login-card" class="login-card" onsubmit="return false">
+    <img class="login-logo" src="/assets/icons/icon-192.png?v=0.1.0" alt="Specus" width="88" height="88">
+    <h1 class="login-title">Specus</h1>
+    <p class="login-sub">Cloudflare Tunnel 管理器</p>
+    <div class="form-row">
+      <label for="login-password">访问密码</label>
+      <input id="login-password" type="password" autocomplete="current-password" placeholder="部署时设置的 AUTH_PASSWORD">
+    </div>
+    <button id="login-btn" class="btn primary" type="submit">进入控制台</button>
+    <p id="login-error" class="login-error" hidden></p>
+  </form>
+</div>
+
+<!-- 主壳（登录后显示，各区视图区 3 逐个接入） -->
+<div id="view-app" class="app" hidden>
+  <aside class="app-side">
+    <div class="brand">
+      <img src="/assets/icons/icon-64.png?v=0.1.0" alt="" width="34" height="34">
+      <span class="brand-name">Specus</span>
+    </div>
+    <nav class="app-nav" id="app-nav">
+      <button class="nav-btn active" data-view="tunnels">隧道</button>
+      <button class="nav-btn" data-view="credentials">凭据</button>
+      <button class="nav-btn" data-view="routes">路由</button>
+      <button class="nav-btn" data-view="logs">日志</button>
+      <button class="nav-btn" data-view="settings">设置</button>
+    </nav>
+    <div class="side-foot">
+      <button id="logout-btn" class="btn small ghost">退出登录</button>
+      <span id="app-version" class="ver"></span>
+    </div>
+  </aside>
+  <main class="app-main">
+    <section id="view-tunnels" class="panel-view"><h2>隧道</h2><div class="panel">区 3 接入：隧道列表 / 创建 / 删除</div></section>
+    <section id="view-credentials" class="panel-view" hidden><h2>凭据</h2><div class="panel">区 3 接入：Account ID + API Token</div></section>
+    <section id="view-routes" class="panel-view" hidden><h2>路由</h2><div class="panel">区 3 接入：公网域名与内网服务</div></section>
+    <section id="view-logs" class="panel-view" hidden><h2>日志</h2><div class="panel">区 3 接入：cloudflared 日志流</div></section>
+    <section id="view-settings" class="panel-view" hidden><h2>设置</h2><div class="panel">区 3 接入：连接器选项 / 数据备份</div></section>
+  </main>
+</div>
+
+<script src="/assets/app.js?v=0.1.0"></script>
+</body>
+</html>
