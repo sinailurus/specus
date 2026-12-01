@@ -1,0 +1,67 @@
+spec_version: "2.1"
+app_id: com.sinailurus.specus
+version: 0.4.0-beta.1
+support_arch:
+  - amd64
+supports:
+  - app
+  - pc
+is_docker_app: true
+only_admin: true
+allow_add_access_path: true
+port: 8320
+open_type: tab
+tag_types:
+  - utility
+product_series:
+  - nasync
+  - homeagent
+depend_fw_version: 1.13.0.0000
+depend_docker_version: 1.7.0.0000
+license_agreement_link:
+  - https://github.com/sinailurus/specus/blob/main/LICENSE
+source_code_link:
+  - https://github.com/sinailurus/specus
+privacy_policy_link:
+  - https://github.com/sinailurus/specus/blob/main/static/privacy-policy.html
+technical_support_link:
+  - https://github.com/sinailurus/specus/issues
+parameters:
+  - key: AUTH_PASSWORD
+    type: password
+    required: true
+    changeable: true
+    i18n:
+      en-US:
+        name: Web Login Password
+        description: Password for signing in to the Specus web UI. The panel is exposed to the public internet through the tunnel, so use at least 12 random characters.
+      zh-CN:
+        name: 网页登录密码
+        description: Specus 网页界面的登录密码。面板会经隧道暴露公网，请使用 12 位以上随机字符。
+  - key: DATA_PATH
+    type: path
+    multi: false
+    required: true
+    changeable: true
+    i18n:
+      en-US:
+        name: Data Folder (Required)
+        description: Choose a writable folder for the Specus database, keys and backups. Shared folders must be authorized for this app in UGOS Pro settings.
+      zh-CN:
+        name: 数据文件夹（必选）
+        description: 选择存放 Specus 数据库、密钥与备份的可读写文件夹；共享文件夹还需在绿联应用设置中授权本应用访问。
+i18n:
+  en-US:
+    name: Specus
+    description: Specus is a self-hosted Cloudflare Tunnel manager for your NAS. Create tunnels, publish internal services with public hostnames and manage DNS routing through a clean web UI, powered by the official cloudflared connector. All data stays on your own NAS, with no third-party cloud dependency.
+    author: sinailurus
+    official: https://github.com/sinailurus/specus
+    publisher: sinailurus
+    publisher_link: https://github.com/sinailurus
+  zh-CN:
+    name: Specus 隧道管理
+    description: Specus 是部署在自己 NAS 上的 Cloudflare Tunnel 图形管理器，用官方 cloudflared 连接器把内网服务发布到公网域名：隧道创建、路由 DNS 自动写入、连接器启停与日志查看，全部在一个面板完成。所有数据保存在 NAS 本地，不依赖第三方云服务。
+    author: sinailurus
+    official: https://github.com/sinailurus/specus
+    publisher: sinailurus
+    publisher_link: https://github.com/sinailurus
