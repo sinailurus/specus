@@ -169,7 +169,12 @@ def start(tunnel_id: str, mode: str = "local", token: str = "",
             cmd = [CLOUDFLARED_BIN, "tunnel", "--no-autoupdate",
                    "--config", INGRESS_FILE, "run", tunnel_id]
 
-        _log(f"启动 cloudflared：{' '.join(shlex.quote(c) for c in cmd)}")
+        # 日志只记骨架，token 模式的凭据参数不进日志
+        logged_cmd = [
+            c if not (mode == "token" and c == token) else "***"
+            for c in cmd
+        ]
+        _log(f"启动 cloudflared：{' '.join(shlex.quote(c) for c in logged_cmd)}")
         _proc = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         _running_tunnel = tunnel_id
