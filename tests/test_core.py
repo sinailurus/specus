@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """区 3a/3b 单测：cfapi 假传输层全流程 + cloudflared 子进程管理。
 运行：python -m tests.test_core（在仓库根目录）"""
+import base64
+import json
 import os
 import sys
 import tempfile
@@ -45,7 +47,9 @@ def test_cfapi():
     check("隧道列表含新隧道", len(tunnels) == 1)
 
     tok = c.tunnel_token("acct-1", tunnel["id"])
-    check("隧道 token", tok == f"fake-token-for-{tunnel['id']}")
+    decoded = json.loads(base64.b64decode(tok))
+    check("隧道 token（base64 凭据格式）",
+          decoded == {"a": "acct-1", "t": tunnel["id"], "s": "fake-secret"})
 
     zone = c.match_zone("app.example.com")
     check("zone 最长后缀匹配", zone and zone["name"] == "example.com")
@@ -102,9 +106,15 @@ def test_cloudflared():
     os.chmod(fake_bin, 0o755)
     cloudflared.CLOUDFLARED_BIN = fake_bin
 
-    r = cloudflared.start("tid-fake", mode="local", routes=[
+    import base64
+    fake_cf_token = base64.b64encode(json.dumps({
+        "a": "acct-1", "t": "tid-fake", "s": "secret-value"}).encode()).decode()
+    r = cloudflared.start("tid-fake", mode="local", token=fake_cf_token, routes=[
         {"hostname": "x.example.com", "service": "http://127.0.0.1:1"}])
     check("启动连接器", r["running"] and not r.get("already"))
+    cred = json.load(open(cloudflared.CRED_FILE))
+    check("凭据文件已生成", cred["TunnelID"] == "tid-fake"
+          and cred["AccountTag"] == "acct-1")
     time.sleep(1.2)
     st = cloudflared.status()
     check("状态 running", st["running"] and st["tunnel_id"] == "tid-fake")

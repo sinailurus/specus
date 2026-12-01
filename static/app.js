@@ -1,7 +1,8 @@
-/* Specus 前端基线：登录与会话、视图切换。
-   区 3 起按隧道/凭据/路由/日志/设置逐页接入。 */
+/* Specus 前端：登录会话、视图切换、隧道/凭据/路由/日志/设置五页。
+   API 错误 detail 为后端可直接展示的中文，统一走 toast/行内提示。 */
 
 function $(sel) { return document.querySelector(sel); }
+function $all(sel) { return [...document.querySelectorAll(sel)]; }
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({
@@ -17,11 +18,13 @@ async function api(path, opts = {}) {
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    const msg = typeof data.detail === "string" ? data.detail : "请求失败";
-    throw new Error(msg);
+    const detail = data.detail;
+    throw new Error(typeof detail === "string" ? detail : "请求失败");
   }
   return data;
 }
+
+const state = { tunnels: [], currentTunnel: "", logOffset: 0, logTimer: null };
 
 /* ---- 登录 ---- */
 async function doLogin() {
@@ -41,32 +44,331 @@ async function doLogin() {
   }
 }
 
-/* ---- 会话与视图 ---- */
 async function enterApp() {
   $("#view-login").hidden = true;
   $("#view-app").hidden = false;
   const me = await api("/api/me");
   $("#app-version").textContent = "v" + me.version;
+  $("#about-version").textContent = "v" + me.version;
+  loadTunnels();
+  renderCredentials();
+  loadSettings();
 }
 
-function switchView(name) {
-  document.querySelectorAll(".nav-btn").forEach(b =>
-    b.classList.toggle("active", b.dataset.view === name));
-  document.querySelectorAll(".panel-view").forEach(v => {
-    v.hidden = v.id !== "view-" + name;
+/* ---- 弹窗 ---- */
+function openModal(title, bodyHTML, onOk) {
+  $("#modal-title").textContent = title;
+  $("#modal-body").innerHTML = bodyHTML;
+  $("#modal-mask").hidden = false;
+  const ok = $("#modal-ok");
+  ok.onclick = async () => {
+    try {
+      await onOk();
+      $("#modal-mask").hidden = true;
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+}
+function openConfirm(title, text, onOk) {
+  $("#confirm-title").textContent = title;
+  $("#confirm-text").textContent = text;
+  $("#confirm-mask").hidden = false;
+  $("#confirm-mask").classList.add("modal-confirm-mask");
+  $("#confirm-ok").onclick = async () => {
+    try {
+      await onOk();
+      $("#confirm-mask").hidden = true;
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+}
+document.addEventListener("DOMContentLoaded", () => {
+  $all("[data-close]").forEach(b => b.addEventListener("click", () => {
+    $("#modal-mask").hidden = true;
+    $("#confirm-mask").hidden = true;
+  }));
+});
+
+/* ---- 凭据页 ---- */
+async function renderCredentials() {
+  const body = $("#cred-body");
+  try {
+    const c = await api("/api/credentials");
+    if (!c.configured) {
+      body.innerHTML = credFormHTML();
+      $("#cred-save").onclick = saveCredentials;
+      return;
+    }
+    const err = c.error ? `<p class="hint" style="color:var(--danger)">${esc(c.error)}</p>` : "";
+    body.innerHTML = `
+      <p class="hint">已配置凭据${c.account_id ? ` · Account ID：<code>${esc(c.account_id)}</code>` : ""}${c.token_tail ? ` · Token 尾号 <code>…${esc(c.token_tail)}</code>` : ""}</p>
+      ${err}
+      <p class="hint">API Token 保存在本地并已加密；导出备份不包含凭据。</p>
+      <div class="modal-actions" style="justify-content:flex-start">
+        <button id="cred-replace" class="btn small">更换凭据</button>
+        <button id="cred-remove" class="btn small danger-btn">删除凭据</button>
+      </div>`;
+    $("#cred-replace").onclick = () => {
+      body.innerHTML = credFormHTML();
+      $("#cred-save").onclick = saveCredentials;
+    };
+    $("#cred-remove").onclick = () => openConfirm("删除凭据", "删除后隧道列表与路由将不可用，连接器无法启动。确定删除？", async () => {
+      await api("/api/credentials", { method: "DELETE" });
+      renderCredentials();
+    });
+  } catch (e) {
+    body.innerHTML = `<p class="hint">${esc(e.message)}</p>`;
+  }
+}
+
+function credFormHTML() {
+  return `
+    <p class="hint">在 Cloudflare 控制台「我的个人资料 → API 令牌」创建令牌，
+    权限需要：Account · Cloudflare Tunnel · 编辑，Zone · DNS · 编辑。</p>
+    <div class="form-row">
+      <label for="cred-account">Account ID（域概览页右栏可复制）</label>
+      <input id="cred-account" type="text" placeholder="32 位十六进制">
+    </div>
+    <div class="form-row">
+      <label for="cred-token">API Token</label>
+      <input id="cred-token" type="password" placeholder="仅创建时可见，请粘贴完整 Token">
+    </div>
+    <button id="cred-save" class="btn primary small">保存并验证</button>
+    <p class="hint">保存时会先向 Cloudflare 验证 Token 有效性，再加密存入本地。</p>`;
+}
+
+async function saveCredentials() {
+  await api("/api/credentials", { method: "POST", body: JSON.stringify({
+    account_id: $("#cred-account").value.trim(),
+    token: $("#cred-token").value.trim(),
+  })});
+  renderCredentials();
+  loadTunnels();
+}
+
+/* ---- 隧道页 ---- */
+async function loadTunnels() {
+  // 凭据未配置时不发 CF 请求，直接给引导文案（避免无谓的 400）
+  try {
+    const cred = await api("/api/credentials");
+    if (!cred.configured) {
+      $("#tunnel-list").innerHTML =
+        `<div class="card"><span class="meta">还没有配置 Cloudflare 凭据。先到「凭据」页填入 Account ID 与 API Token。</span></div>`;
+      return;
+    }
+    const data = await api("/api/tunnels");
+    state.tunnels = data.items;
+    renderTunnels(data.connector);
+  } catch (e) {
+    $("#tunnel-list").innerHTML = `<div class="card"><span class="meta">${esc(e.message)}</span></div>`;
+  }
+}
+
+function renderTunnels(connector) {
+  const list = $("#tunnel-list");
+  if (!state.tunnels.length) {
+    list.innerHTML = `<div class="card"><span class="meta">还没有隧道。先在「凭据」页配置 API Token，再点「新建隧道」。</span></div>`;
+    return;
+  }
+  list.innerHTML = state.tunnels.map(t => {
+    const running = connector.running && connector.tunnel_id === t.id;
+    const statusBadge = running
+      ? `<span class="badge ok">运行中</span>`
+      : `<span class="badge off">已停止</span>`;
+    const cfBadge = t.status === "healthy"
+      ? `<span class="badge ok">CF 健康_conn</span>`
+      : `<span class="badge">CF ${esc(t.status || "unknown")}</span>`;
+    const mainBtn = running
+      ? `<button class="btn small" data-stop="${esc(t.id)}">停止</button>`
+      : `<button class="btn small primary" data-start="${esc(t.id)}">启动</button>`;
+    return `
+      <div class="card">
+        <div class="grow">
+          <div class="name">${esc(t.name)} ${statusBadge} ${cfBadge}</div>
+          <div class="meta">${t.routes} 条路由 · 创建于 ${esc((t.created_at || "").slice(0, 10))}</div>
+        </div>
+        <div class="ops">
+          ${mainBtn}
+          <button class="btn small" data-routes="${esc(t.id)}">管理路由</button>
+          <button class="btn small danger-btn" data-del="${esc(t.id)}" data-name="${esc(t.name)}">删除</button>
+        </div>
+      </div>`;
+  }).join("");
+  $all("[data-start]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`/api/tunnels/${b.dataset.start}/start`, { method: "POST" }); }
+    catch (e) { alert(e.message); }
+    loadTunnels();
   });
+  $all("[data-stop]").forEach(b => b.onclick = async () => {
+    await api(`/api/tunnels/${b.dataset.stop}/stop`, { method: "POST" });
+    loadTunnels();
+  });
+  $all("[data-routes]").forEach(b => b.onclick = () => switchView("routes", b.dataset.routes));
+  $all("[data-del]").forEach(b => b.onclick = () => openConfirm(
+    "删除隧道", `删除「${b.dataset.name}」会同时删除本地路由记录，Cloudflare 侧隧道不可恢复。确定删除？`,
+    async () => {
+      await api(`/api/tunnels/${b.dataset.del}`, { method: "DELETE" });
+      loadTunnels();
+    }));
+}
+
+function openTunnelModal() {
+  openModal("新建隧道", `
+    <div class="form-row">
+      <label for="nt-name">隧道名称（如 home / office）</label>
+      <input id="nt-name" type="text" maxlength="40" placeholder="1-40 字符">
+    </div>`, async () => {
+    const name = $("#nt-name").value.trim();
+    await api("/api/tunnels", { method: "POST", body: JSON.stringify({ name }) });
+    loadTunnels();
+  });
+}
+
+/* ---- 路由页 ---- */
+async function loadRoutes() {
+  const sel = $("#route-tunnel-select");
+  try {
+    if (!state.tunnels.length) await api("/api/tunnels").then(d => state.tunnels = d.items);
+  } catch (e) { /* 凭据未配置时隧道列表为空，下拉也留空 */ }
+  const keep = state.currentTunnel;
+  sel.innerHTML = state.tunnels.map(t =>
+    `<option value="${esc(t.id)}" ${t.id === keep ? "selected" : ""}>${esc(t.name)}</option>`).join("");
+  if (!state.currentTunnel && state.tunnels.length) state.currentTunnel = state.tunnels[0].id;
+  if (!state.tunnels.length) {
+    $("#route-list").innerHTML = `<div class="card"><span class="meta">没有可选隧道，请先在「隧道」页创建。</span></div>`;
+    return;
+  }
+  const tid = sel.value;
+  if (!tid) return;
+  const data = await api(`/api/routes/${tid}`).catch(() => ({ items: [] }));
+  const list = $("#route-list");
+  list.innerHTML = data.items.length ? data.items.map(r => `
+    <div class="card">
+      <div class="grow">
+        <div class="name">${esc(r.hostname)} → ${esc(r.service)}</div>
+        <div class="meta">${r.no_tls_verify ? "忽略上游自签证书校验 · " : ""}添加于 ${(r.created_at || "").slice(0, 10)}</div>
+      </div>
+      <div class="ops"><button class="btn small danger-btn" data-rdel="${r.id}">删除</button></div>
+    </div>`).join("")
+    : `<div class="card"><span class="meta">该隧道还没有路由。添加公网域名后会自动写入对应的 CNAME 记录。</span></div>`;
+  $all("[data-rdel]").forEach(b => b.onclick = () => openConfirm(
+    "删除路由", "确定删除该路由？仅移除本地路由记录；Cloudflare 上的 CNAME 记录将保留，可在 DNS 设置中手动清理。",
+    async () => {
+      await api(`/api/routes/${b.dataset.rdel}`, { method: "DELETE" });
+      loadRoutes();
+    }));
+}
+
+function openRouteModal() {
+  if (!state.currentTunnel) { alert("请先选择隧道"); return; }
+  openModal("添加路由", `
+    <div class="form-row">
+      <label for="rt-host">公网域名（如 nas.example.com）</label>
+      <input id="rt-host" type="text" placeholder="子域名必须属于账号内已有 Zone">
+    </div>
+    <div class="form-row">
+      <label for="rt-service">内网服务地址（如 127.0.0.1:8300）</label>
+      <input id="rt-service" type="text" placeholder="127.0.0.1:8080">
+    </div>
+    <div class="form-row check-row">
+      <input id="rt-notls" type="checkbox">
+      <label for="rt-notls">忽略上游自签证书校验（服务用 HTTPS 但证书是自签时勾选；先用 HTTP 更省心）</label>
+    </div>
+    <p class="hint">保存时自动匹配 DNS Zone 并写入 CNAME 记录；同名记录已存在会被覆盖。</p>`,
+    async () => {
+      await api(`/api/routes/${state.currentTunnel}`, { method: "POST", body: JSON.stringify({
+        hostname: $("#rt-host").value.trim(),
+        service: $("#rt-service").value.trim(),
+        no_tls_verify: $("#rt-notls").checked,
+      })});
+      loadRoutes();
+    });
+}
+
+/* ---- 日志页 ---- */
+function startLogPolling() {
+  stopLogPolling();
+  const pull = async () => {
+    try {
+      const data = await api(`/api/logs?offset=${state.logOffset}`);
+      state.logOffset = data.offset;
+      if (data.lines.length) {
+        $("#log-box").textContent += data.lines.join("\n") + "\n";
+        $("#log-box").scrollTop = $("#log-box").scrollHeight;
+      }
+      const c = data.connector;
+      const el = $("#log-status");
+      el.textContent = c.running ? "连接器运行中" : "连接器已停止";
+      el.className = "badge " + (c.running ? "ok" : "off");
+    } catch (e) { /* 轮询失败静默，下轮重试 */ }
+  };
+  state.logOffset = 0;
+  $("#log-box").textContent = "";
+  pull();
+  state.logTimer = setInterval(pull, 2000);
+}
+function stopLogPolling() {
+  if (state.logTimer) { clearInterval(state.logTimer); state.logTimer = null; }
+}
+
+/* ---- 设置页 ---- */
+async function loadSettings() {
+  try {
+    const s = await api("/api/settings");
+    $("#set-protocol").value = s.connector_protocol || "http2";
+    $("#set-edge").value = s.edge_ip_version || "auto";
+    $("#set-autostart").checked = s.auto_start === "1";
+  } catch (e) { /* 保持默认值 */ }
+}
+
+/* ---- 视图切换 ---- */
+function switchView(name, arg) {
+  $all(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+  $all(".panel-view").forEach(v => { v.hidden = v.id !== "view-" + name; });
+  if (name === "tunnels") loadTunnels();
+  if (name === "credentials") renderCredentials();
+  if (name === "routes") { if (arg) state.currentTunnel = arg; loadRoutes(); }
+  if (name === "logs") startLogPolling();
+  if (name === "settings") { stopLogPolling(); loadSettings(); }
+  if (name !== "logs") stopLogPolling();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   $("#login-card").addEventListener("submit", doLogin);
   $("#logout-btn").addEventListener("click", async () => {
+    stopLogPolling();
     await api("/api/logout", { method: "POST" });
     $("#view-app").hidden = true;
     $("#view-login").hidden = false;
     $("#login-password").value = "";
   });
-  document.querySelectorAll(".nav-btn").forEach(b =>
+  $all(".nav-btn").forEach(b =>
     b.addEventListener("click", () => switchView(b.dataset.view)));
+  $("#tunnel-new-btn").addEventListener("click", openTunnelModal);
+  $("#route-add-btn").addEventListener("click", openRouteModal);
+  $("#route-tunnel-select").addEventListener("change", e => {
+    state.currentTunnel = e.target.value;
+    loadRoutes();
+  });
+  $("#set-save").addEventListener("click", async () => {
+    const msg = $("#set-msg");
+    try {
+      await api("/api/settings", { method: "PUT", body: JSON.stringify({
+        connector_protocol: $("#set-protocol").value,
+        edge_ip_version: $("#set-edge").value,
+        auto_start: $("#set-autostart").checked ? "1" : "0",
+      })});
+      msg.textContent = "已保存";
+      msg.hidden = false;
+      setTimeout(() => { msg.hidden = true; }, 2000);
+    } catch (e) {
+      msg.textContent = e.message;
+      msg.hidden = false;
+    }
+  });
 
   api("/api/me").then(me => { if (me.logged_in) enterApp(); }).catch(() => {});
 });

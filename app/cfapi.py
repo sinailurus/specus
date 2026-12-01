@@ -176,6 +176,14 @@ class CFClient:
             payload={"type": "CNAME", "name": name, "content": target, "proxied": True},
         )
 
+    def delete_cname(self, zone_id: str, name: str) -> bool:
+        """删除同名 CNAME 记录（存在才删），用于删除路由时的 DNS 清理。"""
+        existing = self._find_cname(zone_id, name)
+        if not existing:
+            return False
+        self._request("DELETE", f"/zones/{zone_id}/dns_records/{existing['id']}")
+        return True
+
 
 class FakeTransport:
     """假传输层：按 (method, url) 前缀返回预设响应，供测试与离线演示。
@@ -241,7 +249,11 @@ class FakeTransport:
             return ok()
         if path.endswith("/token"):
             tid = path.split("/cfd_tunnel/")[1].rsplit("/", 1)[0]
-            return ok(f"fake-token-for-{tid}")
+            # 真实 API 返回 base64 编码的凭据 JSON（键 a/t/s）
+            import base64
+            tok = base64.b64encode(json.dumps({
+                "a": "acct-1", "t": tid, "s": "fake-secret"}).encode()).decode()
+            return ok(tok)
         if path == "/zones":
             name = q.get("name")
             zones = [{"id": "zone-1", "name": "example.com"}] if name in ("example.com", None) else []
@@ -275,6 +287,15 @@ class FakeTransport:
         return {k: v[0] for k, v in parse_qs(qs).items()}
 
 
+_shared_fake: FakeTransport | None = None
+
+
 def get_client(token: str, fake: bool = False) -> CFClient:
-    """构造客户端。fake=True 用于测试与演示流程。"""
-    return CFClient(token, transport=FakeTransport() if fake else None)
+    """构造客户端。fake=True 用于测试与演示流程；
+    假传输层用进程级单例，保证多次构造共享同一份状态。"""
+    global _shared_fake
+    if fake:
+        if _shared_fake is None:
+            _shared_fake = FakeTransport()
+        return CFClient(token, transport=_shared_fake)
+    return CFClient(token)
