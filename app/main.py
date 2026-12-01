@@ -9,15 +9,15 @@ import os
 import re
 import time
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, cloudflared, secrets as creds
+from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.3.0-beta.1"
+APP_VERSION = "0.4.0-beta.1"
 LOGIN_MAX_FAILS = 5
 LOGIN_LOCK_SECONDS = 15 * 60
 _LOGIN_FAILS: dict[str, tuple[int, float]] = {}
@@ -394,6 +394,61 @@ def settings_put(request: Request, body: dict):
                                     detail=f"{key} 只接受 {' / '.join(allowed)}")
             set_setting(conn, key, value)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- 数据备份
+
+@app.get("/api/export")
+def export_backup(request: Request, sensitive: int = 0):
+    """导出备份包 zip。sensitive=1 时保留凭据密文（默认剔除）。
+
+    密文依赖本机 secret.key 解密：跨机器导入时密文解不开会自动丢弃，
+    恢复后填回 Token 即可。无论是否含凭据，secret.key 永不进包。
+    """
+    require_auth(request)
+    data = backup.export_bytes(sensitive=bool(sensitive))
+    stamp = time.strftime("%Y%m%d-%H%M")
+    return Response(
+        data,
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename=specus-backup-{stamp}.zip"},
+    )
+
+
+@app.get("/api/import-status")
+def import_status(request: Request):
+    """回滚可用性查询（前端据此显隐「回滚上次导入」按钮）。"""
+    require_auth(request)
+    return {"has_rollback": backup.has_rollback()}
+
+
+@app.post("/api/import")
+async def import_backup(request: Request, file: UploadFile = File(...)):
+    """覆盖式导入备份包 zip；导入前自动留档，可一键回滚到导入前。
+    导入会覆盖路由等数据并停止连接器，恢复启动即可。"""
+    require_auth(request)
+    try:
+        data = await file.read()
+        if not data:
+            raise ValueError("上传文件为空")
+        # 导入包大小上限（备份 zip 实际几十 KB，64MB 余量足够；防误传大包占满内存）
+        if len(data) > 64 * 1024 * 1024:
+            raise ValueError("备份包超过 64MB 上限，请检查是否选错文件")
+        result = backup.import_zip_bytes(data)
+        cloudflared.stop()
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.post("/api/import/rollback")
+def rollback_import(request: Request):
+    """一键回滚到最近一次导入前的状态（回滚后存档作废）。"""
+    require_auth(request)
+    try:
+        return backup.rollback()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 # ---------------------------------------------------------------- 静态资源

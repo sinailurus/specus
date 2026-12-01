@@ -103,10 +103,27 @@
         <p id="set-msg" class="hint" hidden></p>
       </div>
       <div class="panel">
+        <h3>数据备份</h3>
+        <p class="hint">备份包含隧道、路由与设置。勾选「含凭据」导出会包含凭据密文（仅本机密钥可解；跨机器恢复时凭据需重新填入）。</p>
+        <div class="form-row check-row">
+          <input id="bk-sensitive" type="checkbox">
+          <label for="bk-sensitive">导出包含凭据（密文，仅本机密钥可解）</label>
+        </div>
+        <div class="ops" style="margin-top:10px;gap:8px">
+          <button id="bk-export" class="btn small">导出备份</button>
+          <label class="btn small" style="position:relative;overflow:hidden;cursor:pointer">
+            导入备份
+            <input id="bk-import" type="file" accept=".zip" style="position:absolute;inset:0;opacity:0;cursor:pointer">
+          </label>
+          <button id="bk-rollback" class="btn small ghost" hidden>回滚上次导入</button>
+        </div>
+        <p id="bk-msg" class="hint" hidden></p>
+      </div>
+      <div class="panel">
         <h3>关于</h3>
         <p class="hint">Specus <span id="about-version"></span> · 本项目在开发过程中使用了 AI 辅助。</p>
         <p class="hint">数据（数据库与密钥）全部保存在本地数据目录，不上传任何信息到开发者侧。</p>
-        <p class="hint">隐私政策与用户协议链接随 v0.4 上线。</p>
+        <p class="hint"><a href="/assets/privacy-policy.html" target="_blank" rel="noopener">隐私政策</a> · <a href="/assets/terms.html" target="_blank" rel="noopener">使用条款</a></p>
       </div>
     </section>
 

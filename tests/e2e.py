@@ -42,25 +42,31 @@ class Client:
     def __init__(self):
         self.cookie = ""
 
-    def req(self, method, path, body=None, expect_json=True):
-        headers = {"Content-Type": "application/json"}
+    def req(self, method, path, body=None, raw_body=None, ctype=None, expect_json=True):
+        headers = {"Content-Type": ctype or "application/json"}
         if self.cookie:
             headers["Cookie"] = self.cookie
+        if raw_body is None:
+            data = json.dumps(body).encode() if body is not None else None
+        else:
+            data = raw_body
         r = urllib.request.Request(BASE + path, method=method,
-                                   data=json.dumps(body).encode() if body is not None else None,
-                                   headers=headers)
+                                   data=data, headers=headers)
         try:
             resp = urllib.request.urlopen(r, timeout=10)
             code = resp.status
             set_cookie = resp.headers.get("Set-Cookie", "")
-            raw = resp.read().decode()
+            payload = resp.read()
         except urllib.error.HTTPError as e:
             code = e.code
             set_cookie = e.headers.get("Set-Cookie", "")
-            raw = e.read().decode()
-        data = json.loads(raw) if expect_json and raw else {}
+            payload = e.read()
         if set_cookie:
             self.cookie = set_cookie.split(";")[0]
+        if raw_body is not None:
+            return code, {"raw": payload}
+        text = payload.decode()
+        data = json.loads(text) if expect_json and text else {}
         return code, data
 
 
@@ -177,8 +183,54 @@ def main():
         code, d = c.req("GET", "/api/settings")
         check("设置回读", d.get("auto_start") == "1" and d.get("edge_ip_version") == "4")
 
+        # ---- 导入导出 ----
+        import io
+        import zipfile
+        import sqlite3 as s3
+        code, d = c.req("GET", "/api/export?sensitive=0", raw_body=b"")
+        z = zipfile.ZipFile(io.BytesIO(d["raw"]))
+        check("导出含 manifest+db", {"manifest.json", "specus.db"} <= set(z.namelist()))
+        check("导出 manifest 无凭据标记",
+              json.loads(z.read("manifest.json"))["sensitive"] is False)
+        tmpf = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        tmpf.write(z.read("specus.db")); tmpf.close()
+        con = s3.connect(tmpf.name)
+        n_creds = con.execute("SELECT COUNT(*) FROM credentials").fetchone()[0]
+        con.close(); os.unlink(tmpf.name)
+        check("默认导出不含凭据", n_creds == 0)
+        code, d = c.req("GET", "/api/export?sensitive=1", raw_body=b"")
+        z1 = zipfile.ZipFile(io.BytesIO(d["raw"]))
+        tmpf = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        tmpf.write(z1.read("specus.db")); tmpf.close()
+        con = s3.connect(tmpf.name)
+        n_creds = con.execute("SELECT COUNT(*) FROM credentials").fetchone()[0]
+        con.close(); os.unlink(tmpf.name)
+        check("勾选后导出含凭据密文", n_creds == 1)
+        # 含凭据包导回（同机密钥可解）——multipart 表单上传
+        boundary = "----specus-e2e"
+        mp = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
+              f"filename=\"backup.zip\"\r\nContent-Type: application/zip\r\n\r\n"
+              ).encode() + d["raw"] + f"\r\n--{boundary}--\r\n".encode()
+        code, d = c.req("POST", "/api/import", raw_body=mp,
+                        ctype=f"multipart/form-data; boundary={boundary}")
+        imp = json.loads(d["raw"])
+        check("覆盖式导入", imp.get("ok") is True and imp.get("credentials_restored") == 1, str(d))
+        code, d = c.req("GET", "/api/import-status")
+        check("回滚存档存在", d.get("has_rollback") is True)
+        code, d = c.req("POST", "/api/import/rollback")
+        check("一键回滚", code == 200)
+        code, d = c.req("GET", "/api/tunnels")
+        check("回滚后隧道仍在", any(t["name"] == "home" for t in d.get("items", [])))
+        code, d = c.req("GET", "/api/import-status")
+        check("回滚后存档作废", d.get("has_rollback") is False)
+        mp_bad = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
+                  f"filename=\"bad.zip\"\r\n\r\nnot-a-zip\r\n--{boundary}--\r\n").encode()
+        code, d = c.req("POST", "/api/import", raw_body=mp_bad,
+                        ctype=f"multipart/form-data; boundary={boundary}")
+        check("坏包被拒", code == 400)
+
         # ---- 删除与登出 ----
-        code, d = c.req("DELETE", f"/api/routes/{d and c and ''}" if False else f"/api/tunnels/{tid}")
+        code, d = c.req("DELETE", f"/api/tunnels/{tid}")
         check("删除隧道", code == 200)
         code, d = c.req("GET", "/api/tunnels")
         check("删除后列表空", d.get("items") == [])

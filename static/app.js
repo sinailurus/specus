@@ -26,6 +26,52 @@ async function api(path, opts = {}) {
 
 const state = { tunnels: [], currentTunnel: "", logOffset: 0, logTimer: null };
 
+/* ---- 数据备份 ---- */
+function refreshRollback() {
+  api("/api/import-status").then(d => {
+    $("#bk-rollback").hidden = !d.has_rollback;
+  }).catch(() => {});
+}
+
+function initBackup() {
+  $("#bk-export").addEventListener("click", () => {
+    window.open(`/api/export?sensitive=${$("#bk-sensitive").checked ? 1 : 0}`);
+  });
+  $("#bk-import").addEventListener("change", async e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const msg = $("#bk-msg");
+    msg.hidden = false;
+    msg.textContent = "导入中…";
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const resp = await fetch("/api/import", {
+        method: "POST", credentials: "same-origin", body: form });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : "导入失败");
+      msg.textContent = `导入完成：路由 ${data.routes} 条、设置 ${data.settings} 项；`
+        + `凭据恢复 ${data.credentials_restored} 条`
+        + (data.credentials_dropped ? `、${data.credentials_dropped} 条因本机密钥不匹配已置为待重新授权` : "")
+        + `。连接器已停止，需要时请重新启动。`;
+      refreshRollback();
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  });
+  $("#bk-rollback").addEventListener("click", async () => {
+    const msg = $("#bk-msg");
+    try {
+      const d = await api("/api/import/rollback", { method: "POST" });
+      msg.textContent = "已回滚到导入前的状态。";
+      refreshRollback();
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  });
+}
+
 /* ---- 登录 ---- */
 async function doLogin() {
   const errEl = $("#login-error");
@@ -332,11 +378,12 @@ function switchView(name, arg) {
   if (name === "credentials") renderCredentials();
   if (name === "routes") { if (arg) state.currentTunnel = arg; loadRoutes(); }
   if (name === "logs") startLogPolling();
-  if (name === "settings") { stopLogPolling(); loadSettings(); }
+  if (name === "settings") { stopLogPolling(); loadSettings(); refreshRollback(); }
   if (name !== "logs") stopLogPolling();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  initBackup();
   $("#login-card").addEventListener("submit", doLogin);
   $("#logout-btn").addEventListener("click", async () => {
     stopLogPolling();

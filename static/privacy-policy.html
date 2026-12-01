@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Specus 隐私政策</title>
+<style>
+  body { margin:0; padding:24px; max-width:760px; margin-inline:auto; background:#FFFFFF; color:#1A2029;
+         font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  h1 { font-size:22px; } h2 { font-size:17px; margin-top:28px; }
+  code { background:#F4F5F7; padding:1px 5px; border-radius:4px; font-size:13.5px; }
+  a { color:#E06A12; text-decoration:none; }
+  .foot { margin-top:36px; padding-top:14px; border-top:1px solid #E5E7EB; font-size:13px; color:#6B7280; }
+</style>
+</head>
+<body>
+<h1>Specus 隐私政策</h1>
+<p class="foot" style="margin-top:4px">更新日期：2026-12-01 · 适用版本：0.4.0 及以上</p>
+
+<p>Specus 是完全自部署的 Cloudflare Tunnel 图形管理器：程序运行在你自己的机器（NAS / 服务器 / 电脑）上，开发者的服务器上没有任何与本项目相关的服务。本政策按本程序代码的实际行为如实描述数据处理方式，逐条可对照开源代码验证。</p>
+
+<h2>一、我们收集什么：什么都不收集</h2>
+<p>本项目没有任何遥测、统计、崩溃上报或用户账号体系。程序不会向你或向开发者发送任何使用数据。你在本页看到的所有说明都指向唯一的例外：程序为完成你主动请求的功能而与 Cloudflare 官方接口的必要通信（见第三节）。</p>
+
+<h2>二、保存在你本地的数据</h2>
+<p>以下数据全部保存在你部署时指定的数据目录（容器内 <code>/data</code>，对应你挂载的本地文件夹），不离开你的机器：</p>
+<table>
+<tr><th>数据</th><th>说明</th><th>保护方式</th></tr>
+<tr><td>访问密码</td><td>部署时通过环境变量设置，用于登录面板</td><td>保存在环境变量中，不写入数据库或文件</td></tr>
+<tr><td>会话签名密钥（<code>secret.key</code>）</td><td>首次启动时本地随机生成，用于登录 Cookie 签名与凭据加密</td><td>文件权限 0600</td></tr>
+<tr><td>Cloudflare API Token</td><td>你在凭据页填入，用于调用 Cloudflare API 管理隧道与 DNS</td><td>加密后存入本地数据库（密钥由 <code>secret.key</code> 派生），不写入日志，默认不出现在导出备份中</td></tr>
+<tr><td>隧道凭据文件</td><td>启动连接器时由隧道 Token 还原生成</td><td>文件权限 0600，仅连接器进程使用</td></tr>
+<tr><td>隧道与路由记录、面板设置</td><td>你在界面上创建的隧道、公网域名、内网服务地址及设置项</td><td>存于本地数据库 <code>specus.db</code></td></tr>
+<tr><td>连接器日志</td><td>cloudflared 子进程的运行输出</td><td>仅保存在内存中（最近 500 行），服务重启即清空，不写磁盘</td></tr>
+<tr><td>导入回滚存档</td><td>导入备份前自动留档的上一份数据（仅保留最近一次）</td><td>存于数据目录 <code>import-rollback/</code></td></tr>
+</table>
+<p>登录错误次数限制（连续 5 次失败锁定 15 分钟）所需的客户端 IP 与失败计数仅保存在程序内存中，重启即清空，不持久化、不用于任何其他目的。</p>
+
+<h2>三、程序与外部的通信</h2>
+<p>仅在以下情形发生，均由你的操作触发：</p>
+<ul>
+<li><strong>api.cloudflare.com</strong>（HTTPS）：你在凭据页保存 Token 后，程序以该 Token 调用 Cloudflare 官方 API，完成你请求的隧道增删、路由 DNS 记录读写等操作。你填入的 Token 只发送给 Cloudflare 官方接口。</li>
+<li><strong>Cloudflare 边缘网络</strong>：连接器启动后，cloudflared 与 Cloudflare 建立隧道连接，你的内网服务流量经 Cloudflare 网络转发。这部分数据经手的是 Cloudflare 的基础设施，适用 Cloudflare 自己的隐私政策（<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">cloudflare.com/privacypolicy</a>）。</li>
+<li><strong>github.com</strong>（仅构建镜像时）：构建 Docker 镜像的过程中从 GitHub 下载 cloudflared 官方二进制，运行时不发生。</li>
+</ul>
+<p>除上述外，程序不存在其他出站连接。</p>
+
+<h2>四、备份包</h2>
+<p>导出的备份包（zip）包含数据库快照：隧道、路由、设置。<code>secret.key</code> 永不进入备份包。默认导出不含 Cloudflare API Token；勾选「导出包含凭据」后包含的是加密密文，只能被持有同一 <code>secret.key</code> 的本机解开——跨机器导入时密文会自动丢弃并提示重新填写 Token。</p>
+<p>备份包由你自行保管，程序不保存副本。导入他人提供的备份包前请确认其来源可信。</p>
+
+<h2>五、数据删除</h2>
+<p>删除部署时挂载的数据目录（容器内 <code>/data</code>），即物理删除上述全部本地数据。卸载容器镜像不会残留任何云端数据，因为程序从未向开发者侧上传过任何内容。你在 Cloudflare 侧创建的隧道与 DNS 记录请在 Cloudflare 官方面板管理。</p>
+
+<h2>六、Cookie</h2>
+<p>程序仅使用一枚登录态 Cookie（<code>specus_token</code>），带 HttpOnly 与 SameSite=Lax 属性，有效期 30 天，用于维持登录状态，不含跟踪组件、不做跨站追踪。</p>
+
+<h2>七、开源与验证</h2>
+<p>本项目代码开源于 <a href="https://github.com/sinailurus/specus" target="_blank" rel="noopener">github.com/sinailurus/specus</a>，本政策描述的每一项行为都可以在代码中核对。项目在开发过程中使用了 AI 辅助。</p>
+
+<h2>八、变更</h2>
+<p>若程序的数据处理行为发生变化，本政策将随版本更新并在页首标注更新日期。</p>
+
+<div class="foot">Specus · Copyright (c) 2026 sinailurus · 本页不设任何推广或统计组件。</div>
+</body>
+</html>
