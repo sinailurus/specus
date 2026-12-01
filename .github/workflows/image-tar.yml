@@ -21,9 +21,9 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: specus:amd64
+          tags: ghcr.io/sinailurus/specus:0.4.0-beta.1
       - name: 导出镜像压缩包
-        run: docker save specus:amd64 | gzip > specus-amd64.tar.gz
+        run: docker save ghcr.io/sinailurus/specus:0.4.0-beta.1 | gzip > specus-amd64.tar.gz
       - name: 挂到预发布 Release
         uses: softprops/action-gh-release@v2
         with:
