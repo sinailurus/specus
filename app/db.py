@@ -25,7 +25,7 @@ def init_db() -> None:
 
             CREATE TABLE IF NOT EXISTS credentials (
                 id         INTEGER PRIMARY KEY AUTOINCREMENT,
-                kind       TEXT NOT NULL,
+                kind       TEXT NOT NULL UNIQUE,
                 enc_value  TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL

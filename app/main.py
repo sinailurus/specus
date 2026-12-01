@@ -2,8 +2,10 @@
 """Cloudflare Tunnel 图形管理器。
 
 单容器运行：管理面板（Web UI + 后端）与 cloudflared 子进程同容器。
-区 2 骨架：登录鉴权、健康检查、静态资源版本戳注入。
+API 分组：登录鉴权、凭据、隧道、路由、连接器、日志、设置。
+环境变量 SPECUS_FAKE_CF=1 时注入假 CF 传输层（测试与演示用，不外发请求）。
 """
+import os
 import re
 import time
 
@@ -11,10 +13,11 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth
-from .db import init_db
+from . import auth, cloudflared, secrets as creds
+from .cfapi import CFAPIError, get_client
+from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.1.0-beta.1"
+APP_VERSION = "0.3.0-beta.1"
 LOGIN_MAX_FAILS = 5
 LOGIN_LOCK_SECONDS = 15 * 60
 _LOGIN_FAILS: dict[str, tuple[int, float]] = {}
@@ -25,6 +28,8 @@ app = FastAPI(title="Specus", version=APP_VERSION, docs_url=None, redoc_url=None
 
 # 静态资源统一走 /assets 前缀（icon / css / js）
 app.mount("/assets", StaticFiles(directory="static"), name="assets")
+
+FAKE_CF = os.environ.get("SPECUS_FAKE_CF") == "1"
 
 
 @app.middleware("http")
@@ -55,20 +60,6 @@ def _session_cookie(response: Response) -> None:
         secure=False,
         path="/",
     )
-
-
-@app.get("/api/health")
-def health():
-    return {"status": "ok", "version": APP_VERSION}
-
-
-@app.get("/api/me")
-def me(request: Request):
-    return {
-        "logged_in": _logged_in(request),
-        "auth_enabled": auth.auth_enabled(),
-        "version": APP_VERSION,
-    }
 
 
 def _client_ip(request: Request) -> str:
@@ -107,6 +98,304 @@ def logout():
     return resp
 
 
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "version": APP_VERSION}
+
+
+@app.get("/api/me")
+def me(request: Request):
+    return {
+        "logged_in": _logged_in(request),
+        "auth_enabled": auth.auth_enabled(),
+        "version": APP_VERSION,
+    }
+
+
+# ---------------------------------------------------------------- 凭据
+
+def _load_credential(conn) -> tuple[str, str]:
+    """读凭据表，返回 (account_id, 明文 token)。未配置时抛 HTTP 400。"""
+    row = conn.execute(
+        "SELECT enc_value FROM credentials WHERE kind='cf_token'").fetchone()
+    if not row:
+        raise HTTPException(status_code=400, detail="尚未配置 Cloudflare 凭据")
+    account_id = get_setting(conn, "account_id", "")
+    return account_id, creds.decrypt(row["enc_value"])
+
+
+def _client():
+    with db() as conn:
+        account_id, token = _load_credential(conn)
+    return account_id, get_client(token, fake=FAKE_CF)
+
+
+def _cf_call(fn, *args, **kwargs):
+    """统一包装 CF API 错误为 400（detail 可直接展示）。"""
+    try:
+        return fn(*args, **kwargs)
+    except CFAPIError as e:
+        raise HTTPException(status_code=400, detail=e.detail) from None
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.get("/api/credentials")
+def credentials_get(request: Request):
+    require_auth(request)
+    with db() as conn:
+        row = conn.execute(
+            "SELECT enc_value, updated_at FROM credentials WHERE kind='cf_token'"
+        ).fetchone()
+        account_id = get_setting(conn, "account_id", "")
+    if not row:
+        return {"configured": False}
+    tail = ""
+    try:
+        token = creds.decrypt(row["enc_value"])
+        tail = token[-4:] if len(token) > 4 else ""
+    except ValueError as e:
+        return {"configured": True, "account_id": account_id, "error": str(e)}
+    return {"configured": True, "account_id": account_id,
+            "token_tail": tail, "updated_at": row["updated_at"]}
+
+
+@app.post("/api/credentials")
+def credentials_set(request: Request, body: dict):
+    """保存凭据：先调 verify 与账号列表确认 Token 可用，再加密落库。"""
+    require_auth(request)
+    account_id = (body.get("account_id") or "").strip()
+    token = (body.get("token") or "").strip()
+    if not account_id or not token:
+        raise HTTPException(status_code=400, detail="Account ID 与 API Token 均必填")
+    client = get_client(token, fake=FAKE_CF)
+    verify = _cf_call(client.verify_token)
+    accounts = _cf_call(client.list_accounts)
+    if account_id not in {a["id"] for a in accounts}:
+        raise HTTPException(status_code=400,
+                            detail="该 Token 关联的账号里没有这个 Account ID，请检查后重填")
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ")
+    with db() as conn:
+        set_setting(conn, "account_id", account_id)
+        conn.execute(
+            "INSERT INTO credentials(kind, enc_value, created_at, updated_at) "
+            "VALUES ('cf_token', ?, ?, ?) "
+            "ON CONFLICT(kind) DO UPDATE SET enc_value=excluded.enc_value, "
+            "updated_at=excluded.updated_at",
+            (creds.encrypt(token), now, now),
+        )
+    return {"ok": True, "verify": verify.get("status"),
+            "account": next((a["name"] for a in accounts if a["id"] == account_id), "")}
+
+
+@app.delete("/api/credentials")
+def credentials_delete(request: Request):
+    require_auth(request)
+    with db() as conn:
+        conn.execute("DELETE FROM credentials WHERE kind='cf_token'")
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- 隧道
+
+@app.get("/api/tunnels")
+def tunnels_list(request: Request):
+    require_auth(request)
+    account_id, client = _client()
+    tunnels = _cf_call(client.list_tunnels, account_id)
+    with db() as conn:
+        states = {r["tunnel_id"]: dict(r) for r in
+                  conn.execute("SELECT * FROM connector_state").fetchall()}
+        route_counts = {r["tunnel_id"]: r["n"] for r in conn.execute(
+            "SELECT tunnel_id, COUNT(*) AS n FROM routes GROUP BY tunnel_id").fetchall()}
+    conn_status = cloudflared.status()
+    items = []
+    for t in tunnels:
+        st = states.get(t["id"], {})
+        items.append({
+            "id": t["id"],
+            "name": t.get("name", ""),
+            "status": t.get("status", ""),
+            "remote": t.get("remote_config", {}).get("config", {}).get("source", "") or "local",
+            "routes": route_counts.get(t["id"], 0),
+            "connector": bool(st.get("enabled")),
+            "running": conn_status["running"] and conn_status["tunnel_id"] == t["id"],
+            "created_at": t.get("created_at", ""),
+        })
+    return {"items": items, "connector": conn_status}
+
+
+@app.post("/api/tunnels")
+def tunnels_create(request: Request, body: dict):
+    require_auth(request)
+    name = (body.get("name") or "").strip()
+    if not name or len(name) > 40:
+        raise HTTPException(status_code=400, detail="隧道名称必填且不超过 40 字符")
+    account_id, client = _client()
+    t = _cf_call(client.create_tunnel, account_id, name)
+    return {"ok": True, "tunnel": {"id": t["id"], "name": t.get("name", name)}}
+
+
+@app.delete("/api/tunnels/{tunnel_id}")
+def tunnels_delete(request: Request, tunnel_id: str):
+    require_auth(request)
+    account_id, client = _client()
+    if cloudflared.status()["running"] and cloudflared.status()["tunnel_id"] == tunnel_id:
+        cloudflared.stop()
+    _cf_call(client.delete_tunnel, account_id, tunnel_id)
+    with db() as conn:
+        conn.execute("DELETE FROM routes WHERE tunnel_id=?", (tunnel_id,))
+        conn.execute("DELETE FROM connector_state WHERE tunnel_id=?", (tunnel_id,))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- 连接器
+
+@app.post("/api/tunnels/{tunnel_id}/start")
+def tunnels_start(request: Request, tunnel_id: str):
+    require_auth(request)
+    return _start_tunnel(tunnel_id)
+
+
+def _start_tunnel(tunnel_id: str) -> dict:
+    """启动连接器（local 模式）。供 API 与开机自连共用，不做鉴权。"""
+    account_id, client = _client()
+    with db() as conn:
+        routes = [dict(r) for r in conn.execute(
+            "SELECT hostname, service, no_tls_verify FROM routes WHERE tunnel_id=?",
+            (tunnel_id,)).fetchall()]
+        protocol = get_setting(conn, "connector_protocol", "http2")
+        edge_ip = get_setting(conn, "edge_ip_version", "auto")
+    cf_token = _cf_call(client.tunnel_token, account_id, tunnel_id)
+    result = cloudflared.start(
+        tunnel_id, mode="local", token=cf_token, routes=routes,
+        protocol=protocol, edge_ip_version=edge_ip)
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO connector_state(tunnel_id, enabled, updated_at) "
+            "VALUES (?, 1, ?) ON CONFLICT(tunnel_id) DO UPDATE SET enabled=1, "
+            "updated_at=excluded.updated_at",
+            (tunnel_id, time.strftime("%Y-%m-%dT%H:%M:%SZ")))
+    return result
+
+
+@app.post("/api/tunnels/{tunnel_id}/stop")
+def tunnels_stop(request: Request, tunnel_id: str):
+    require_auth(request)
+    result = cloudflared.stop()
+    with db() as conn:
+        conn.execute(
+            "UPDATE connector_state SET enabled=0, updated_at=? WHERE tunnel_id=?",
+            (time.strftime("%Y-%m-%dT%H:%M:%SZ"), tunnel_id))
+    return result
+
+
+@app.get("/api/connector")
+def connector_status(request: Request):
+    require_auth(request)
+    return cloudflared.status()
+
+
+# ---------------------------------------------------------------- 路由
+
+@app.get("/api/routes/{tunnel_id}")
+def routes_list(request: Request, tunnel_id: str):
+    require_auth(request)
+    with db() as conn:
+        items = [dict(r) for r in conn.execute(
+            "SELECT id, tunnel_id, hostname, service, no_tls_verify, created_at "
+            "FROM routes WHERE tunnel_id=? ORDER BY id", (tunnel_id,)).fetchall()]
+    return {"items": items}
+
+
+@app.post("/api/routes/{tunnel_id}")
+def routes_add(request: Request, tunnel_id: str, body: dict):
+    """添加路由：匹配 Zone 并写 CNAME（已存在可覆盖），同时落本地路由表。"""
+    require_auth(request)
+    hostname = (body.get("hostname") or "").strip().lower()
+    service = (body.get("service") or "").strip()
+    no_tls = 1 if body.get("no_tls_verify") else 0
+    overwrite = body.get("overwrite", True)
+    if not hostname or "." not in hostname:
+        raise HTTPException(status_code=400, detail="公网域名格式不正确")
+    if not service:
+        raise HTTPException(status_code=400, detail="内网服务地址必填")
+    if not (service.startswith("http://") or service.startswith("https://")):
+        service = "http://" + service
+    account_id, client = _client()
+    zone = _cf_call(client.match_zone, hostname)
+    if not zone:
+        raise HTTPException(
+            status_code=400,
+            detail=f"没有找到覆盖 {hostname} 的 DNS Zone：请确认该域名已添加到此 Cloudflare 账号")
+    record = _cf_call(client.upsert_cname, zone["id"], hostname, tunnel_id,
+                      overwrite=bool(overwrite))
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ")
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO routes(tunnel_id, hostname, service, no_tls_verify, created_at) "
+            "VALUES (?, ?, ?, ?, ?)", (tunnel_id, hostname, service, no_tls, now))
+    return {"ok": True, "zone": zone["name"], "dns_record": record.get("id", "")}
+
+
+@app.delete("/api/routes/{route_id}")
+def routes_delete(request: Request, route_id: int, dns: int = 0):
+    """删除本地路由记录。dns=1 时同时删除 Cloudflare 上的 CNAME 记录。"""
+    require_auth(request)
+    with db() as conn:
+        row = conn.execute("SELECT * FROM routes WHERE id=?", (route_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="路由不存在")
+    if dns:
+        account_id, client = _client()
+        zone = _cf_call(client.match_zone, row["hostname"])
+        if zone:
+            _cf_call(client.delete_cname, zone["id"], row["hostname"])
+    with db() as conn:
+        conn.execute("DELETE FROM routes WHERE id=?", (route_id,))
+    return {"ok": True, "dns_deleted": bool(dns)}
+
+
+# ---------------------------------------------------------------- 日志
+
+@app.get("/api/logs")
+def logs(request: Request, offset: int = 0):
+    require_auth(request)
+    data = cloudflared.logs_since(offset)
+    data["connector"] = cloudflared.status()
+    return data
+
+
+# ---------------------------------------------------------------- 设置
+
+SETTING_KEYS = {"connector_protocol": ("http2", "quic"),
+                "edge_ip_version": ("auto", "4", "6"),
+                "auto_start": ("0", "1")}
+
+
+@app.get("/api/settings")
+def settings_get(request: Request):
+    require_auth(request)
+    with db() as conn:
+        return {k: get_setting(conn, k, d[0] if (d := SETTING_KEYS.get(k)) else "")
+                for k in SETTING_KEYS}
+
+
+@app.put("/api/settings")
+def settings_put(request: Request, body: dict):
+    require_auth(request)
+    with db() as conn:
+        for key, value in body.items():
+            if key not in SETTING_KEYS:
+                continue
+            allowed = SETTING_KEYS[key]
+            if value not in allowed:
+                raise HTTPException(status_code=400,
+                                    detail=f"{key} 只接受 {' / '.join(allowed)}")
+            set_setting(conn, key, value)
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- 静态资源
 
 @app.get("/", response_class=HTMLResponse)
@@ -117,3 +406,28 @@ def index():
         content = f.read()
     content = re.sub(r"\?v=[\w.]+", f"?v={APP_VERSION}", content)
     return HTMLResponse(content, headers={"Cache-Control": "no-cache"})
+
+
+@app.on_event("startup")
+def on_startup():
+    """开机自连：容器重启后按 connector_state.enabled 重新拉起隧道。
+
+    放在后台线程执行，失败不阻塞服务启动（守护线程自带退避重试）。
+    """
+    if os.environ.get("SPECUS_NO_AUTOSTART") == "1":
+        return
+
+    def _auto():
+        try:
+            with db() as conn:
+                if get_setting(conn, "auto_start", "0") != "1":
+                    return
+                rows = [r["tunnel_id"] for r in conn.execute(
+                    "SELECT tunnel_id FROM connector_state WHERE enabled=1").fetchall()]
+            for tunnel_id in rows:
+                _start_tunnel(tunnel_id)
+        except Exception as e:  # 自连失败不中断启动，日志页可见守护重试
+            print(f"auto start skipped: {e}", flush=True)
+
+    import threading
+    threading.Thread(target=_auto, daemon=True).start()

@@ -1,0 +1,202 @@
+# -*- coding: utf-8 -*-
+"""区 3 端到端测试：登录 → 配凭据 → 建隧道 → 写路由 → 启停连接器 → 日志 → 设置。
+
+运行前提：仓库根目录。脚本自起服务（SPECUS_FAKE_CF=1 + 假 cloudflared 脚本），
+全新临时数据目录，幂等可重复跑。
+"""
+import base64
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+PORT = 8322
+BASE = f"http://127.0.0.1:{PORT}"
+DATA_DIR = tempfile.mkdtemp(prefix="specus_e2e_")
+os.environ.update({"DATA_DIR": DATA_DIR})
+
+PASS = 0
+FAIL = 0
+
+
+def check(name, cond, extra=""):
+    global PASS, FAIL
+    if cond:
+        PASS += 1
+        print(f"  ok  {name}")
+    else:
+        FAIL += 1
+        print(f"FAIL  {name} {extra}")
+
+
+class Client:
+    """带 cookie 的极简 HTTP 客户端。"""
+
+    def __init__(self):
+        self.cookie = ""
+
+    def req(self, method, path, body=None, expect_json=True):
+        headers = {"Content-Type": "application/json"}
+        if self.cookie:
+            headers["Cookie"] = self.cookie
+        r = urllib.request.Request(BASE + path, method=method,
+                                   data=json.dumps(body).encode() if body is not None else None,
+                                   headers=headers)
+        try:
+            resp = urllib.request.urlopen(r, timeout=10)
+            code = resp.status
+            set_cookie = resp.headers.get("Set-Cookie", "")
+            raw = resp.read().decode()
+        except urllib.error.HTTPError as e:
+            code = e.code
+            set_cookie = e.headers.get("Set-Cookie", "")
+            raw = e.read().decode()
+        data = json.loads(raw) if expect_json and raw else {}
+        if set_cookie:
+            self.cookie = set_cookie.split(";")[0]
+        return code, data
+
+
+def main():
+    # 假 cloudflared：输出一行后长眠（足够 e2e 走完启停）
+    fake_bin = os.path.join(DATA_DIR, "fakecf")
+    with open(fake_bin, "w") as f:
+        f.write('#!/bin/sh\necho "fake cloudflared started pid=$$"\nsleep 120\n')
+    os.chmod(fake_bin, 0o755)
+
+    # 隧道 Token 格式（base64 JSON a/t/s），供连接器凭据文件还原
+    def make_tunnel_token(tid):
+        return base64.b64encode(json.dumps({
+            "a": "acct-1", "t": tid, "s": "secret"}).encode()).decode()
+
+    env = dict(os.environ, AUTH_PASSWORD="test123", DATA_DIR=DATA_DIR,
+               SPECUS_FAKE_CF="1", SPECUS_NO_AUTOSTART="1",
+               CLOUDFLARED_BIN=fake_bin,
+               PYTHONPATH=ROOT)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],
+        env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True)
+    c = Client()
+    try:
+        for _ in range(30):
+            try:
+                urllib.request.urlopen(BASE + "/api/health", timeout=2)
+                break
+            except Exception:
+                time.sleep(0.5)
+
+        # ---- 鉴权 ----
+        code, _ = c.req("GET", "/api/tunnels")
+        check("未登录 401", code == 401)
+        code, _ = c.req("POST", "/api/login", {"password": "wrong"})
+        check("错误密码 401", code == 401)
+        code, d = c.req("POST", "/api/login", {"password": "test123"})
+        check("登录成功", code == 200 and d.get("ok"))
+        code, d = c.req("GET", "/api/me")
+        check("会话生效", d.get("logged_in") is True)
+
+        # ---- 凭据 ----
+        code, d = c.req("GET", "/api/credentials")
+        check("凭据未配置", d.get("configured") is False)
+        code, d = c.req("POST", "/api/credentials",
+                        {"account_id": "acct-1", "token": "user-api-token"})
+        check("保存凭据并验证", code == 200 and d.get("verify") == "active", str(d))
+        code, d = c.req("GET", "/api/credentials")
+        check("凭据已配置", d.get("configured") is True and d.get("account_id") == "acct-1")
+        check("token 掩码只露尾号", d.get("token_tail") == "oken")
+        code, d = c.req("POST", "/api/credentials",
+                        {"account_id": "acct-wrong", "token": "user-api-token"})
+        check("账号不匹配被拒", code == 400)
+        # 数据库内无明文 token
+        import sqlite3
+        con = sqlite3.connect(os.path.join(DATA_DIR, "specus.db"))
+        vals = con.execute("SELECT enc_value FROM credentials").fetchall()
+        con.close()
+        check("落库无明文 token", vals and all("user-api-token" not in v[0] for v in vals))
+
+        # ---- 隧道 ----
+        code, d = c.req("GET", "/api/tunnels")
+        check("隧道列表空", d.get("items") == [])
+        code, d = c.req("POST", "/api/tunnels", {"name": "home"})
+        tid = d.get("tunnel", {}).get("id", "")
+        check("创建隧道", code == 200 and tid.startswith("fake-"))
+        code, d = c.req("GET", "/api/tunnels")
+        check("列表含新隧道", len(d["items"]) == 1 and d["items"][0]["name"] == "home")
+
+        # ---- 路由 ----
+        code, d = c.req("POST", f"/api/routes/{tid}",
+                        {"hostname": "nas.example.com", "service": "127.0.0.1:8300"})
+        check("写路由+自动 zone 匹配", code == 200 and d.get("zone") == "example.com", str(d))
+        code, d = c.req("POST", f"/api/routes/{tid}",
+                        {"hostname": "app.example.com", "service": "https://127.0.0.1:9443",
+                         "no_tls_verify": True})
+        check("自签证书路由", code == 200)
+        code, d = c.req("POST", f"/api/routes/{tid}",
+                        {"hostname": "x.other.net", "service": "127.0.0.1:1"})
+        check("无覆盖 zone 报错", code == 400)
+        code, d = c.req("GET", f"/api/routes/{tid}")
+        check("路由两条", len(d["items"]) == 2)
+        check("no_tls 落库", any(r["no_tls_verify"] == 1 for r in d["items"]))
+        check("service 自动补 http://", any(r["service"] == "http://127.0.0.1:8300" for r in d["items"]))
+
+        # ingress 配置在启动时生成；先静态验证数据库到配置的链路（启动后读文件）
+        code, d = c.req("POST", f"/api/tunnels/{tid}/start")
+        check("启动连接器", code == 200 and d.get("running"), str(d))
+        code, d = c.req("POST", f"/api/tunnels/{tid}/start")
+        check("重复启动幂等", d.get("already") is True)
+        code, d = c.req("GET", "/api/connector")
+        check("连接器运行中", d.get("running") and d.get("tunnel_id") == tid)
+        ingress = open(os.path.join(DATA_DIR, "ingress.yaml")).read()
+        check("ingress 含两条路由", "nas.example.com" in ingress and "app.example.com" in ingress)
+        check("ingress noTLSVerify", "noTLSVerify: true" in ingress)
+        cred = json.load(open(os.path.join(DATA_DIR, "tunnel-credentials.json")))
+        check("凭据文件还原", cred.get("TunnelID") == tid and cred.get("AccountTag") == "acct-1")
+        code, d = c.req("GET", "/api/logs?offset=0")
+        check("日志捕获启动输出", any("fake cloudflared started" in l for l in d["lines"]),
+              str(d["lines"][-1:]))
+
+        # ---- 停止与设置 ----
+        code, d = c.req("POST", f"/api/tunnels/{tid}/stop")
+        check("停止连接器", code == 200 and d.get("running") is False)
+        code, d = c.req("GET", "/api/settings")
+        check("设置默认值", d.get("connector_protocol") == "http2"
+              and d.get("auto_start") == "0")
+        code, d = c.req("PUT", "/api/settings", {"connector_protocol": "bogus"})
+        check("非法设置被拒", code == 400)
+        code, d = c.req("PUT", "/api/settings",
+                        {"auto_start": "1", "edge_ip_version": "4"})
+        check("合法设置保存", code == 200)
+        code, d = c.req("GET", "/api/settings")
+        check("设置回读", d.get("auto_start") == "1" and d.get("edge_ip_version") == "4")
+
+        # ---- 删除与登出 ----
+        code, d = c.req("DELETE", f"/api/routes/{d and c and ''}" if False else f"/api/tunnels/{tid}")
+        check("删除隧道", code == 200)
+        code, d = c.req("GET", "/api/tunnels")
+        check("删除后列表空", d.get("items") == [])
+        con = sqlite3.connect(os.path.join(DATA_DIR, "specus.db"))
+        n = con.execute("SELECT COUNT(*) FROM routes").fetchone()[0]
+        con.close()
+        check("本地路由随隧道清理", n == 0)
+        code, d = c.req("POST", "/api/logout")
+        code, d = c.req("GET", "/api/me")
+        check("登出生效", d.get("logged_in") is False)
+
+    finally:
+        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        proc.wait(timeout=10)
+
+    print(f"\n结果：{PASS} 通过 / {FAIL} 失败")
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()

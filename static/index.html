@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Specus · Cloudflare Tunnel 管理器</title>
-<link rel="icon" type="image/png" href="/assets/icons/icon-32.png?v=0.1.0">
-<link rel="apple-touch-icon" href="/assets/icons/icon-180.png?v=0.1.0">
-<link rel="stylesheet" href="/assets/app.css?v=0.1.0">
+<link rel="icon" type="image/png" href="/assets/icons/icon-32.png?v=0.3.0">
+<link rel="apple-touch-icon" href="/assets/icons/icon-180.png?v=0.3.0">
+<link rel="stylesheet" href="/assets/app.css?v=0.3.0">
 </head>
 <body>
 <!-- 登录视图 -->
 <div id="view-login" class="login-mask">
-  <form id="login-card" class="login-card" onsubmit="return false">
-    <img class="login-logo" src="/assets/icons/icon-192.png?v=0.1.0" alt="Specus" width="88" height="88">
+  <form id="login-card" class="login-card glass" onsubmit="return false">
+    <img class="login-logo" src="/assets/icons/icon-192.png?v=0.3.0" alt="Specus" width="88" height="88">
     <h1 class="login-title">Specus</h1>
     <p class="login-sub">Cloudflare Tunnel 管理器</p>
     <div class="form-row">
@@ -24,11 +24,11 @@
   </form>
 </div>
 
-<!-- 主壳（登录后显示，各区视图区 3 逐个接入） -->
+<!-- 主壳 -->
 <div id="view-app" class="app" hidden>
   <aside class="app-side">
     <div class="brand">
-      <img src="/assets/icons/icon-64.png?v=0.1.0" alt="" width="34" height="34">
+      <img src="/assets/icons/icon-64.png?v=0.3.0" alt="" width="34" height="34">
       <span class="brand-name">Specus</span>
     </div>
     <nav class="app-nav" id="app-nav">
@@ -44,14 +44,99 @@
     </div>
   </aside>
   <main class="app-main">
-    <section id="view-tunnels" class="panel-view"><h2>隧道</h2><div class="panel">区 3 接入：隧道列表 / 创建 / 删除</div></section>
-    <section id="view-credentials" class="panel-view" hidden><h2>凭据</h2><div class="panel">区 3 接入：Account ID + API Token</div></section>
-    <section id="view-routes" class="panel-view" hidden><h2>路由</h2><div class="panel">区 3 接入：公网域名与内网服务</div></section>
-    <section id="view-logs" class="panel-view" hidden><h2>日志</h2><div class="panel">区 3 接入：cloudflared 日志流</div></section>
-    <section id="view-settings" class="panel-view" hidden><h2>设置</h2><div class="panel">区 3 接入：连接器选项 / 数据备份</div></section>
+
+    <section id="view-tunnels" class="panel-view">
+      <div class="page-head">
+        <h2>隧道</h2>
+        <button id="tunnel-new-btn" class="btn primary small">新建隧道</button>
+      </div>
+      <div id="tunnel-list" class="card-list"></div>
+    </section>
+
+    <section id="view-credentials" class="panel-view" hidden>
+      <h2>凭据</h2>
+      <div id="cred-body" class="panel"></div>
+    </section>
+
+    <section id="view-routes" class="panel-view" hidden>
+      <h2>路由</h2>
+      <div class="panel route-tools">
+        <label class="inline-label">隧道</label>
+        <select id="route-tunnel-select" class="input"></select>
+        <button id="route-add-btn" class="btn primary small">添加路由</button>
+      </div>
+      <div id="route-list" class="card-list"></div>
+    </section>
+
+    <section id="view-logs" class="panel-view" hidden>
+      <div class="page-head">
+        <h2>日志</h2>
+        <span id="log-status" class="badge"></span>
+      </div>
+      <pre id="log-box" class="panel log-box"></pre>
+    </section>
+
+    <section id="view-settings" class="panel-view" hidden>
+      <h2>设置</h2>
+      <div class="panel">
+        <h3>连接器选项</h3>
+        <div class="form-row">
+          <label for="set-protocol">传输协议（QUIC 在部分网络受限，默认 HTTP/2）</label>
+          <select id="set-protocol" class="input">
+            <option value="http2">HTTP/2（推荐）</option>
+            <option value="quic">QUIC</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="set-edge">边缘 IP 版本</label>
+          <select id="set-edge" class="input">
+            <option value="auto">自动</option>
+            <option value="4">仅 IPv4</option>
+            <option value="6">仅 IPv6</option>
+          </select>
+        </div>
+        <div class="form-row check-row">
+          <input id="set-autostart" type="checkbox">
+          <label for="set-autostart">开机自连（容器重启后自动拉起上次运行的隧道）</label>
+        </div>
+        <button id="set-save" class="btn primary small">保存设置</button>
+        <p id="set-msg" class="hint" hidden></p>
+      </div>
+      <div class="panel">
+        <h3>关于</h3>
+        <p class="hint">Specus <span id="about-version"></span> · 本项目在开发过程中使用了 AI 辅助。</p>
+        <p class="hint">数据（数据库与密钥）全部保存在本地数据目录，不上传任何信息到开发者侧。</p>
+        <p class="hint">隐私政策与用户协议链接随 v0.4 上线。</p>
+      </div>
+    </section>
+
   </main>
 </div>
 
-<script src="/assets/app.js?v=0.1.0"></script>
+<!-- 表单弹窗（手机贴底 / 桌面居中） -->
+<div id="modal-mask" class="modal-mask" hidden>
+  <div class="modal glass">
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+    <div class="modal-actions">
+      <button class="btn small ghost" data-close="1">取消</button>
+      <button id="modal-ok" class="btn primary small">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 确认弹窗（全断点居中紧凑卡片） -->
+<div id="confirm-mask" class="modal-mask" hidden>
+  <div class="modal-confirm glass">
+    <h3 id="confirm-title"></h3>
+    <p id="confirm-text" class="hint"></p>
+    <div class="modal-actions">
+      <button class="btn small ghost" data-close="1">取消</button>
+      <button id="confirm-ok" class="btn small danger-btn">确认</button>
+    </div>
+  </div>
+</div>
+
+<script src="/assets/app.js?v=0.3.0"></script>
 </body>
 </html>

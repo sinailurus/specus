@@ -9,6 +9,8 @@
 - 守护线程监控进程退出，异常退出按退避间隔自动重启，停止开关关闭后不再拉起；
 - 日志写入内存环形缓冲（deque 上限 500 行），供日志页轮询。
 """
+import base64
+import json
 import os
 import shlex
 import subprocess
@@ -20,6 +22,7 @@ from .db import DATA_DIR
 
 CLOUDFLARED_BIN = os.environ.get("CLOUDFLARED_BIN", "cloudflared")
 INGRESS_FILE = os.path.join(DATA_DIR, "ingress.yaml")
+CRED_FILE = os.path.join(DATA_DIR, "tunnel-credentials.json")
 LOG_MAX_LINES = 500
 RESTART_BACKOFF = [2, 5, 10, 30, 60]   # 秒，循环取尾
 
@@ -53,6 +56,32 @@ def logs_since(offset: int = 0) -> dict:
     """返回 offset 之后的新日志与最新 offset（日志页轮询用）。"""
     items = list(_logs)
     return {"lines": items[offset:], "offset": len(items), "total": len(items)}
+
+
+def _write_credentials(cf_token: str) -> None:
+    """由隧道 Token 还原凭据文件（local 模式 cloudflared run 需要）。
+
+    Token 是 base64 的 JSON，键 a/t/s 分别对应 AccountTag/TunnelID/TunnelSecret。
+    仅隧道 ID 与入口不一致时重写，避免无谓落盘。
+    """
+    raw = base64.b64decode(cf_token)
+    d = json.loads(raw)
+    cred = {
+        "AccountTag": d["a"],
+        "TunnelID": d["t"],
+        "TunnelSecret": d["s"],
+    }
+    current = ""
+    if os.path.exists(CRED_FILE):
+        try:
+            with open(CRED_FILE, encoding="utf-8") as f:
+                current = json.load(f).get("TunnelID", "")
+        except Exception:
+            current = ""
+    if current != cred["TunnelID"]:
+        with open(CRED_FILE, "w", encoding="utf-8") as f:
+            json.dump(cred, f)
+        os.chmod(CRED_FILE, 0o600)
 
 
 def _ingress_config(tunnel_id: str, routes: list[dict], protocol: str,
@@ -132,6 +161,8 @@ def start(tunnel_id: str, mode: str = "local", token: str = "",
             cmd = [CLOUDFLARED_BIN, "tunnel", "--no-autoupdate", "run",
                    "--token", token]
         else:
+            if token:
+                _write_credentials(token)
             with open(INGRESS_FILE, "w", encoding="utf-8") as f:
                 f.write(_ingress_config(tunnel_id, routes or [], protocol,
                                         edge_ip_version))
