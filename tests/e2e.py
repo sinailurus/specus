@@ -154,6 +154,7 @@ def main():
         check("路由两条", len(d["items"]) == 2)
         check("no_tls 落库", any(r["no_tls_verify"] == 1 for r in d["items"]))
         check("service 自动补 http://", any(r["service"] == "http://127.0.0.1:8300" for r in d["items"]))
+        check("https 协议原样保留", any(r["service"] == "https://127.0.0.1:9443" for r in d["items"]))
         code, d = c.req("GET", "/api/zones")
         check("zones 列表供添加路由提示", code == 200
               and d.get("items") == [{"name": "example.com", "id": "zone-1"}], str(d))

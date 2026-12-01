@@ -111,9 +111,15 @@ try:
         check("点选拼接子域名", page.input_value("#rt-host") == "nas.example.com",
               page.input_value("#rt-host"))
         page.fill("#rt-service", "127.0.0.1:8300")
+        check("HTTP 协议默认隐藏自签勾选", page.locator("#rt-notls-row").is_hidden())
+        page.select_option("#rt-type", "https")
+        check("HTTPS 亮出自签勾选", page.locator("#rt-notls-row").is_visible())
+        page.select_option("#rt-type", "http")
         page.click("#modal-ok")
         page.wait_for_selector("text=nas.example.com", timeout=8000)
         check("路由卡渲染", True)
+        check("协议徽章渲染", page.inner_text(".route-svc .proto") == "HTTP"
+              and "127.0.0.1:8300" in page.inner_text(".svc-chip"))
         page.screenshot(path=f"{OUT}/ui-routes.png")
 
         # 日志页（未启动连接器，状态徽章应显示已停止；工具条三件套可用）
