@@ -298,6 +298,36 @@ input[type="checkbox"]:checked::after {
   color: #8FDC9F;
   border: 1px solid rgba(70, 167, 88, .55);
 }
+/* 暂停态：整卡降透明度，胶囊仍是主状态指示 */
+.route-card.paused { opacity: .55; }
+.pill-toggle.small { padding: 4px 11px; font-size: 12px; }
+/* 自建协议下拉：复用 suggest 弹层质感；按钮态自带下拉箭头提示 */
+.select-wrap { position: relative; }
+.select-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(10, 16, 28, .55);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+  text-align: left;
+  cursor: pointer;
+}
+.select-btn::after {
+  content: "";
+  flex: none;
+  width: 7px; height: 7px;
+  border-right: 2px solid var(--text-soft);
+  border-bottom: 2px solid var(--text-soft);
+  transform: rotate(45deg) translateY(-2px);
+}
+.select-btn.on { color: var(--accent-strong); }
 .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .page-head h2 { margin: 0; }
 .panel {
@@ -397,7 +427,7 @@ input[type="checkbox"]:checked::after {
 /* ---- 路由工具条 ---- */
 .route-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .route-tools .inline-label { font-size: 12.5px; color: var(--text-soft); }
-.route-tools select { width: auto; min-width: 200px; flex: 1; }
+.route-tools .select-wrap { width: auto; min-width: 200px; flex: 1; }
 .route-tools .btn { flex: none; }
 
 /* ---- 弹窗两形态 ---- */

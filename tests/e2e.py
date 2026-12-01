@@ -155,6 +155,27 @@ def main():
         check("no_tls 落库", any(r["no_tls_verify"] == 1 for r in d["items"]))
         check("service 自动补 http://", any(r["service"] == "http://127.0.0.1:8300" for r in d["items"]))
         check("https 协议原样保留", any(r["service"] == "https://127.0.0.1:9443" for r in d["items"]))
+        rid = d["items"][0]["id"]
+        code, d = c.req("PUT", f"/api/routes/{rid}",
+                        {"hostname": "nas.example.com", "service": "https://127.0.0.1:8443",
+                         "no_tls_verify": True})
+        check("编辑路由改服务", code == 200, str(d))
+        code, d = c.req("GET", f"/api/routes/{tid}")
+        check("编辑落库", any(r["service"] == "https://127.0.0.1:8443" and r["no_tls_verify"] == 1
+                          for r in d["items"]))
+        code, d = c.req("PUT", f"/api/routes/{rid}",
+                        {"hostname": "web.example.com", "service": "http://127.0.0.1:9000"})
+        check("编辑路由改域名（同步 CNAME）", code == 200, str(d))
+        code, d = c.req("GET", f"/api/routes/{tid}")
+        check("改域名落库", any(r["hostname"] == "web.example.com" for r in d["items"]))
+        code, d = c.req("POST", f"/api/routes/{rid}/pause", {"paused": True})
+        check("暂停路由", code == 200, str(d))
+        code, d = c.req("GET", f"/api/routes/{tid}")
+        check("paused 落库", any(r["paused"] == 1 for r in d["items"]))
+        code, d = c.req("POST", f"/api/routes/{rid}/pause", {"paused": False})
+        check("恢复路由", code == 200)
+        code, d = c.req("GET", f"/api/routes/{tid}")
+        check("paused 复位", any(r["paused"] == 0 for r in d["items"]))
         code, d = c.req("GET", "/api/zones")
         check("zones 列表供添加路由提示", code == 200
               and d.get("items") == [{"name": "example.com", "id": "zone-1"}], str(d))
@@ -167,7 +188,7 @@ def main():
         code, d = c.req("GET", "/api/connector")
         check("连接器运行中", d.get("running") and d.get("tunnel_id") == tid)
         ingress = open(os.path.join(DATA_DIR, "ingress.yaml")).read()
-        check("ingress 含两条路由", "nas.example.com" in ingress and "app.example.com" in ingress)
+        check("ingress 含两条路由", "web.example.com" in ingress and "app.example.com" in ingress)
         check("ingress noTLSVerify", "noTLSVerify: true" in ingress)
         cred = json.load(open(os.path.join(DATA_DIR, "tunnel-credentials.json")))
         check("凭据文件还原", cred.get("TunnelID") == tid and cred.get("AccountTag") == "acct-1")
