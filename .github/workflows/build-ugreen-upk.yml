@@ -1,0 +1,97 @@
+name: Build UGOS Pro UPK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: UGOS Pro package build number
+        required: true
+        default: "0001"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read application version
+        run: |
+          APP_VERSION=$(grep -oP '^APP_VERSION = "\K[^"]+' app/main.py)
+          test -n "$APP_VERSION"
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Verify version consistency
+        run: |
+          APP_VERSION="${{ env.APP_VERSION }}"
+          test "$(awk '/^version:/ { print $2 }' ugreen/specus-app/project.yaml)" = "${APP_VERSION}"
+          grep -Fq "image: ghcr.io/sinailurus/specus:${APP_VERSION}" ugreen/specus-app/rootfs_common/docker-compose.yaml
+          python3 - <<'EOF'
+          import re, yaml
+          proj = yaml.safe_load(open("ugreen/specus-app/project.yaml"))
+          compose = open("ugreen/specus-app/rootfs_common/docker-compose.yaml").read()
+          keys = {p["key"] for p in proj["parameters"]}
+          used = set(re.findall(r"\$\{(\w+)\}", compose))
+          missing = keys - used
+          assert not missing, f"compose 未引用 parameters: {missing}"
+          missing2 = used - keys - {"TZ"}
+          assert not missing2, f"compose 引用了未定义参数: {missing2}"
+          print("parameters check ok:", sorted(keys))
+          EOF
+
+      - name: Prepare package directories
+        run: mkdir -p ugreen/specus-app/rootfs_amd64/images
+
+      - name: Build and export amd64 image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: ghcr.io/sinailurus/specus:0.4.0-beta.1
+        env:
+          APP_VERSION: ${{ env.APP_VERSION }}
+
+      - name: Export image tar
+        run: |
+          docker save -o ugreen/specus-app/rootfs_amd64/images/specus-0.4.0-beta.1-amd64.tar \
+            ghcr.io/sinailurus/specus:0.4.0-beta.1
+          ls -lh ugreen/specus-app/rootfs_amd64/images/
+
+      - name: Install verified ugcli
+        run: |
+          tool=ugcli-v1.1.0.31-linux-amd64
+          curl -fsSL --connect-timeout 15 --max-time 60 --retry 2 --retry-all-errors \
+            "https://osswaf.ugnas.com/pro/ugcli/download/$tool" \
+            -o "$RUNNER_TEMP/$tool"
+          echo "1156e7d5a980cfad4bd6f3bc08f09fd14918f2ae8a7e6632e8e052d24a87b3b6  $RUNNER_TEMP/$tool" | sha256sum -c -
+          install -m 755 "$RUNNER_TEMP/$tool" /usr/local/bin/ugcli
+          ugcli --version
+
+      - name: Check and package UPK
+        working-directory: ugreen/specus-app
+        run: |
+          ugcli check
+          ugcli pack --arch amd64 --build "${{ inputs.build_number }}" --product-series nasync
+          ugcli pack --arch amd64 --build "${{ inputs.build_number }}" --product-series homeagent
+
+      - name: Generate checksums
+        working-directory: ugreen/specus-app/build_dir/pkgs/upk
+        run: |
+          find . -maxdepth 1 -type f -name '*.upk' -printf '%f\0' \
+            | sort -z \
+            | xargs -0 sha256sum \
+            > SHA256SUMS-UPK
+
+      - name: Upload UPK packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: specus-ugos-pro-0.4.0-beta.1.${{ inputs.build_number }}
+          path: |
+            ugreen/specus-app/build_dir/pkgs/upk/*.upk
+            ugreen/specus-app/build_dir/pkgs/upk/SHA256SUMS-UPK
+          if-no-files-found: error
+          retention-days: 30
