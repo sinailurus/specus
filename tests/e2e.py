@@ -206,7 +206,7 @@ def main():
         n_creds = con.execute("SELECT COUNT(*) FROM credentials").fetchone()[0]
         con.close(); os.unlink(tmpf.name)
         check("勾选后导出含凭据密文", n_creds == 1)
-        # 含凭据包导回（同机密钥可解）——multipart 表单上传
+        # 含凭据包导回（同机密钥可解，multipart 表单上传）
         boundary = "----specus-e2e"
         mp = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
               f"filename=\"backup.zip\"\r\nContent-Type: application/zip\r\n\r\n"
