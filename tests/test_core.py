@@ -85,6 +85,16 @@ def test_cfapi():
     calls = [m for m, _ in t.calls]
     check("调用序列记录", calls.count("GET") > 0 and "DELETE" in calls)
 
+    # 传输层异常必须转可读 CFAPIError，不能漏成 500（对应真机「请求失败」事故）
+    def broken_transport(method, url, data):
+        raise TimeoutError("timed out")
+    c._transport = broken_transport
+    try:
+        c.list_accounts()
+        check("超时转可读报错", False)
+    except cfapi.CFAPIError as e:
+        check("超时转可读报错", "超时" in e.detail, e.detail)
+
 
 def test_cloudflared():
     print("== cloudflared 连接器 ==")

@@ -1,0 +1,78 @@
+<h1>获取 Account ID 与 API Token</h1>
+<p>首次使用前，需要在 Cloudflare 准备两样东西：帐户 ID（Account ID）和 API 令牌（API Token）。整个过程约 3 分钟，只需要做一次。</p>
+
+<h2>第一步：复制 Account ID</h2>
+<ol>
+<li>登录 Cloudflare 仪表盘（dash.cloudflare.com）。</li>
+<li>在左侧菜单点「网站」（Websites），再点你的任意一个域名，进入域名概览页。</li>
+<li>在概览页右下角的侧边栏里找到「帐户 ID」，点旁边的复制按钮。</li>
+</ol>
+<p>注意区分两个长得差不多的 ID，它们经常出现在同一页：</p>
+<table>
+<thead><tr><th>名称</th><th>位置</th><th>特征</th></tr></thead>
+<tbody>
+<tr><td>区域 ID（Zone ID）</td><td>侧边栏偏上方</td><td>属于单个域名，不是本页需要的</td></tr>
+<tr><td><strong>帐户 ID（Account ID）</strong></td><td>侧边栏最底部</td><td>属于整个帐户，<strong>复制这个</strong></td></tr>
+</tbody>
+</table>
+<p>如果侧边栏里没有「帐户 ID」，说明你点的是别的页面，回到域名概览页再看。</p>
+
+<h2>第二步：创建 API 令牌</h2>
+<ol>
+<li>回到仪表盘首页，点右上角头像，选「我的个人资料」（My Profile）。</li>
+<li>左侧选「API 令牌」（API Tokens），点「创建令牌」。</li>
+<li>拉到页面底部，选「自定义令牌」，点「开始使用」。</li>
+</ol>
+
+<h3>权限配置（4 行，逐行添加）</h3>
+<p>点「+ 添加更多权限」补足下面 4 行，每行三个下拉框都要选：</p>
+<table>
+<thead><tr><th>第一列（范围）</th><th>第二列（资源）</th><th>第三列（权限）</th></tr></thead>
+<tbody>
+<tr><td>帐户</td><td>Cloudflare Tunnel</td><td>编辑</td></tr>
+<tr><td>帐户</td><td>帐户设置（Account Settings）</td><td>读取</td></tr>
+<tr><td>区域</td><td>DNS</td><td>编辑</td></tr>
+<tr><td>区域</td><td>区域（Zone）</td><td>读取</td></tr>
+</tbody>
+</table>
+
+<h3>资源范围（两个下拉，最容易漏的地方）</h3>
+<p>权限表下面还有两行下拉框，漏了会导致令牌看不见任何帐户：</p>
+<table>
+<thead><tr><th>配置项</th><th>选择</th></tr></thead>
+<tbody>
+<tr><td>帐户资源</td><td>包括 · <strong>所有帐户</strong></td></tr>
+<tr><td>区域资源</td><td>包括 · <strong>所有区域</strong></td></tr>
+</tbody>
+</table>
+
+<h3>其他设置</h3>
+<ul>
+<li>客户端 IP 过滤：留空（不限制来源 IP）。</li>
+<li>令牌有效期（TTL）：留空（永不过期，需要时可在 Cloudflare 手动删除）。</li>
+</ul>
+
+<h3>确认与创建</h3>
+<p>点「继续以显示摘要」，检查摘要页出现「所有帐户」和「所有区域」字样后，点「创建令牌」，复制弹出的令牌字符串。<strong>令牌只显示这一次</strong>，离开页面后只能重新创建。</p>
+
+<h2>API 令牌和 API 密钥的区别</h2>
+<p>同一页往下拉会看到「API 密钥」区域，那是另一种旧式凭据，本面板不支持：</p>
+<table>
+<thead><tr><th></th><th>API 令牌</th><th>API 密钥（全局 API 密钥）</th></tr></thead>
+<tbody>
+<tr><td>创建方式</td><td>上面第二步的流程</td><td>页面下方「API 密钥」区域的查看按钮</td></tr>
+<tr><td>权限控制</td><td>按需分配，只授权需要的操作</td><td>整个帐户全部权限</td></tr>
+<tr><td>本面板是否支持</td><td>支持</td><td>不支持，填入会验证失败</td></tr>
+</tbody>
+</table>
+
+<h2>保存后如果报错</h2>
+<table>
+<thead><tr><th>报错内容</th><th>原因与处理</th></tr></thead>
+<tbody>
+<tr><td>该 Token 关联的账号里没有这个 Account ID，可见帐户为空</td><td>令牌漏配了「帐户资源」或「帐户设置 · 读取」。按第二步重建令牌即可</td></tr>
+<tr><td>该 Token 关联的账号里没有这个 Account ID，但列出了其他帐户</td><td>Account ID 复制错了（常见：拿成了区域 ID），回第一步重新复制</td></tr>
+<tr><td>HTTP 502 或「无法连接 Cloudflare API」</td><td>Cloudflare 服务端临时故障，本面板已自动重试。稍等片刻再点保存</td></tr>
+<tr><td>验证成功但后续操作报权限不足</td><td>令牌创建后又在 Cloudflare 改过权限。权限改动不会同步到旧令牌，需重新创建</td></tr>
+</tbody>
+</table>

@@ -8,6 +8,7 @@ API 分组：登录鉴权、凭据、隧道、路由、连接器、日志、设�
 import os
 import re
 import time
+import traceback
 
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -17,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "0.4.0-beta.3"
+APP_VERSION = "0.4.0-beta.4"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -162,13 +163,20 @@ def _client():
 
 
 def _cf_call(fn, *args, **kwargs):
-    """统一包装 CF API 错误为 400（detail 可直接展示）。"""
+    """统一包装 CF API 错误为 400（detail 可直接展示）。
+
+    未知异常也转可读报错透出（避免前端只见笼统「请求失败」），
+    同时把完整堆栈打进容器日志（docker logs 可查）。"""
     try:
         return fn(*args, **kwargs)
     except CFAPIError as e:
         raise HTTPException(status_code=400, detail=e.detail) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=400,
+                            detail=f"请求异常（{type(e).__name__}）：{e}") from None
 
 
 @app.get("/api/credentials")
@@ -495,6 +503,14 @@ def index():
         content = f.read()
     content = re.sub(r"\?v=[\w.]+", f"?v={APP_VERSION}", content)
     return HTMLResponse(content, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/help/credentials", response_class=HTMLResponse)
+def help_credentials():
+    """凭据教程帮助片段（源 static/docs/cred-guide.zh.html）。
+    结构仿 SubDeck：前端按需拉取一次，注入帮助视图。"""
+    with open("static/docs/cred-guide.zh.html", encoding="utf-8") as f:
+        return HTMLResponse(f.read(), headers={"Cache-Control": "no-cache"})
 
 
 @app.on_event("startup")
