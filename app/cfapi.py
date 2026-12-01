@@ -29,6 +29,17 @@ class CFAPIError(Exception):
         self.status = status
 
 
+def _transport_error_text(e: Exception) -> str:
+    """超时/连接中断等传输层异常 → 可读中文（创建类操作可能已在 CF 生效，提示先确认）。"""
+    if isinstance(e, TimeoutError):  # 含 socket.timeout（3.10+ 同名）
+        return (f"请求超时（超过 {TIMEOUT} 秒）。注意：创建类操作此时可能已在 Cloudflare 生效，"
+                "请刷新列表确认，避免重复创建")
+    if isinstance(e, ConnectionError):  # 含 RemoteDisconnected / ConnectionReset
+        return (f"与 Cloudflare API 的连接中断（{e.__class__.__name__}）。"
+                "若为创建类操作，请先刷新列表确认是否已生效，避免重复创建")
+    return f"请求异常（{type(e).__name__}）：{e}"
+
+
 def _urlopen_json(req: urllib.request.Request) -> tuple[int, dict]:
     last_5xx: urllib.error.HTTPError | None = None
     for attempt in range(RETRY_5XX + 1):
@@ -50,6 +61,10 @@ def _urlopen_json(req: urllib.request.Request) -> tuple[int, dict]:
             raise CFAPIError(_cf_error_text(payload, f"HTTP {e.code}"), status=e.code) from None
         except urllib.error.URLError as e:
             raise CFAPIError(f"无法连接 Cloudflare API：{getattr(e, 'reason', e)}") from None
+        except TimeoutError as e:
+            raise CFAPIError(_transport_error_text(e)) from None
+        except ConnectionError as e:
+            raise CFAPIError(_transport_error_text(e)) from None
         except json.JSONDecodeError:
             raise CFAPIError("Cloudflare API 返回内容无法解析") from None
     raise CFAPIError(f"HTTP {last_5xx.code}", status=last_5xx.code) if last_5xx else \
@@ -93,7 +108,13 @@ class CFClient:
         req.add_header("Authorization", f"Bearer {self.token}")
         req.add_header("Content-Type", "application/json")
         if self._transport is not None:
-            status, envelope = self._transport(method, url, data)
+            try:
+                status, envelope = self._transport(method, url, data)
+            except CFAPIError:
+                raise
+            except Exception as e:
+                # 与真实传输层（_urlopen_json）同一套可读化包装，测试注入的假传输层同样受益
+                raise CFAPIError(_transport_error_text(e)) from None
         else:
             status, envelope = _urlopen_json(req)
         if not envelope.get("success"):

@@ -172,7 +172,8 @@ async function renderCredentials() {
 function credFormHTML() {
   return `
     <p class="hint">在 Cloudflare 控制台「我的个人资料 → API 令牌」创建令牌，
-    权限需要：Account · Cloudflare Tunnel · 编辑，Zone · DNS · 编辑。</p>
+    权限需要：Account · Cloudflare Tunnel · 编辑，Zone · DNS · 编辑。
+    不清楚怎么获取？<button type="button" class="doc-link" id="link-cred-guide">看图文教程</button></p>
     <div class="form-row">
       <label for="cred-account">Account ID（域概览页右栏可复制）</label>
       <input id="cred-account" type="text" placeholder="32 位十六进制">
@@ -184,6 +185,22 @@ function credFormHTML() {
     <button id="cred-save" class="btn primary small">保存并验证</button>
     <p id="cred-msg" class="hint" hidden style="color:var(--danger)"></p>
     <p class="hint">保存时会先向 Cloudflare 验证 Token 有效性（最长约 20 秒），再加密存入本地。</p>`;
+}
+
+/* ---- 凭据教程帮助页（仿 SubDeck：按需拉取一次） ---- */
+let credGuideLoaded = false;
+async function loadCredGuide() {
+  const box = $("#cred-help-content");
+  if (credGuideLoaded) return;
+  box.textContent = "教程加载中…";
+  try {
+    const res = await fetch("/help/credentials", { cache: "no-cache" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    box.innerHTML = await res.text();
+    credGuideLoaded = true;
+  } catch (e) {
+    box.innerHTML = `<p class="hint">教程加载失败：${esc(e.message)}</p>`;
+  }
 }
 
 async function saveCredentials() {
@@ -387,10 +404,13 @@ async function loadSettings() {
 
 /* ---- 视图切换 ---- */
 function switchView(name, arg) {
-  $all(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+  // 教程帮助视图归属凭据页高亮（仿 SubDeck 帮助视图归属设置页）
+  $all(".nav-btn").forEach(b => b.classList.toggle("active",
+    b.dataset.view === name || (name === "cred-help" && b.dataset.view === "credentials")));
   $all(".panel-view").forEach(v => { v.hidden = v.id !== "view-" + name; });
   if (name === "tunnels") loadTunnels();
   if (name === "credentials") renderCredentials();
+  if (name === "cred-help") loadCredGuide();
   if (name === "routes") { if (arg) state.currentTunnel = arg; loadRoutes(); }
   if (name === "logs") startLogPolling();
   if (name === "settings") { stopLogPolling(); loadSettings(); refreshRollback(); }
@@ -411,6 +431,11 @@ document.addEventListener("DOMContentLoaded", () => {
     b.addEventListener("click", () => switchView(b.dataset.view)));
   $("#tunnel-new-btn").addEventListener("click", openTunnelModal);
   $("#route-add-btn").addEventListener("click", openRouteModal);
+  $("#btn-cred-back").addEventListener("click", () => switchView("credentials"));
+  // 教程入口在凭据表单内（动态渲染），走事件委托
+  $("#cred-body").addEventListener("click", e => {
+    if (e.target.closest("#link-cred-guide")) switchView("cred-help");
+  });
   $("#route-tunnel-select").addEventListener("change", e => {
     state.currentTunnel = e.target.value;
     loadRoutes();

@@ -66,7 +66,17 @@ try:
         page.wait_for_selector("#view-app:not([hidden])", timeout=8000)
         check("登录进入主壳", page.is_visible("#view-tunnels"))
 
-        # 凭据页配置（走 UI 表单）
+        # 凭据页：先验教程入口（表单态 → 帮助视图 → 返回），再走配置
+        page.click('.nav-btn[data-view="credentials"]')
+        page.wait_for_selector("#link-cred-guide", timeout=8000)
+        page.click("#link-cred-guide")
+        page.wait_for_selector("#view-cred-help:not([hidden])", timeout=8000)
+        page.wait_for_selector("#cred-help-content h1", timeout=8000)
+        check("教程视图打开", "Account ID" in page.inner_text("#cred-help-content h1"))
+        page.screenshot(path=f"{OUT}/ui-cred-guide.png")
+        page.click("#btn-cred-back")
+        page.wait_for_selector("#view-credentials:not([hidden])", timeout=8000)
+        check("教程返回凭据页", True)
         page.click('.nav-btn[data-view="credentials"]')
         page.fill("#cred-account", "acct-1")
         page.fill("#cred-token", "user-api-token")
