@@ -15,7 +15,27 @@ permissions:
   packages: write
 
 jobs:
+  # tag 必须与 app/main.py 的 APP_VERSION 一致，避免镜像 / 安装包带着错误版本号发出
+  verify-version:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 校验 tag 与 APP_VERSION 一致
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
+            echo "非 tag 触发（${GITHUB_REF_NAME}），跳过校验"; exit 0
+          fi
+          APP_VERSION=$(grep -oP '^APP_VERSION = "\K[^"]+' app/main.py)
+          test -n "$APP_VERSION" || { echo "app/main.py 里找不到 APP_VERSION"; exit 1; }
+          test "${GITHUB_REF_NAME}" = "v${APP_VERSION}" || {
+            echo "::error::tag ${GITHUB_REF_NAME} 与 APP_VERSION ${APP_VERSION} 不一致（版本号提交漏了？）"; exit 1
+          }
+          echo "版本一致：${GITHUB_REF_NAME}"
   build-and-push:
+    needs: verify-version
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
