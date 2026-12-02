@@ -206,7 +206,18 @@ def main():
         code, d = c.req("POST", f"/api/routes/{tid}",
                         {"hostname": "hot.example.com", "service": "127.0.0.1:9000"})
         check("运行中加路由触发热重启", code == 200 and d.get("reloaded") is True, str(d))
-        code, d = c.req("GET", "/api/connector")
+        def wait_connector_running(timeout=8.0):
+            """热重启是异步收尾：轮询到新连接器就绪为止，避免固定等待下偶发读到 running=false。"""
+            deadline = time.time() + timeout
+            d = {}
+            while time.time() < deadline:
+                _, d = c.req("GET", "/api/connector")
+                if d.get("running") and d.get("tunnel_id") == tid:
+                    return d
+                time.sleep(0.25)
+            return d
+
+        d = wait_connector_running()
         check("热重启后连接器仍在运行", d.get("running") and d.get("tunnel_id") == tid)
         ingress = open(os.path.join(DATA_DIR, "ingress.yaml")).read()
         check("新路由已进 ingress", "hot.example.com" in ingress)
@@ -224,7 +235,7 @@ def main():
         hot_id2 = next(r["id"] for r in routes_now if r["hostname"] == "hot.example.com")
         code, d = c.req("DELETE", f"/api/routes/{hot_id2}")
         check("清理热重启回归测试路由", code == 200)
-        code, d = c.req("GET", "/api/connector")
+        d = wait_connector_running()
         check("删路由热重启后仍在运行", d.get("running") and d.get("tunnel_id") == tid)
 
         # ---- 停止与设置 ----
