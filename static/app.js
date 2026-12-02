@@ -482,8 +482,15 @@ async function openRouteModal(edit) {
       <label for="rt-notls">忽略上游自签证书校验</label>
     </div>
     <p class="hint" id="rt-notls-hint"></p>
-    <p class="hint">访客到 Cloudflare 的一段始终是 HTTPS（自动配证书），此处协议仅指 NAS 内部最后一跳。</p>
-    <p class="hint">保存时自动匹配 DNS Zone 并写入 CNAME 记录${isEdit ? "；改动公网域名会同步更新解析记录" : ""}。连接器运行中会自动热重启使变更生效（约几秒）。</p>`,
+    <div class="doc-toggle" id="rt-doc-toggle" role="button" tabindex="0" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      <span>详细信息（协议与证书说明 · DNS 写入状态）</span>
+    </div>
+    <div class="doc-body" id="rt-doc-body">
+      <div class="doc-card"><b>证书与加密</b>：访客到 Cloudflare 的一段始终是 HTTPS（自动配证书），此处协议仅指 NAS 内部最后一跳。证书校验失败时可用上方开关忽略（仅自用场景建议保持校验）。</div>
+      <div class="doc-card"><b>DNS 自动写入</b>：保存时自动匹配 DNS Zone 并写入 CNAME 记录${isEdit ? "；改动公网域名会同步更新解析记录" : ""}。连接器运行中会自动热重启使变更生效（约几秒）。</div>
+      <div class="doc-card" style="margin-bottom:2px;"><b>服务地址写法</b>：IP:端口（按所选协议拼接）或完整 http(s):// 地址（透传到源站）。</div>
+    </div>`,
     async () => {
       let svc = $("#rt-service").value.trim();
       if (!/^https?:\/\//i.test(svc)) svc = rtSel.get() + "://" + svc;
@@ -571,7 +578,8 @@ async function openRouteModal(edit) {
   zoneHint.className = "hint";
   zoneHint.id = "rt-zones";
   zoneHint.textContent = "正在读取账号内已绑定的域名…";
-  $("#modal-body").appendChild(zoneHint);
+  /* 插在详细信息折叠行之前：动态提示属于表单区，不落到折叠区后面 */
+  $("#modal-body").insertBefore(zoneHint, $("#rt-doc-toggle"));
   api("/api/zones").then(d => {
     const el = $("#rt-zones");
     zones = d.items.map(z => z.name);
@@ -582,6 +590,17 @@ async function openRouteModal(edit) {
   }).catch(() => {
     const el = $("#rt-zones");
     if (el) el.textContent = "域名列表读取失败，可手动输入";
+  });
+  /* 详细信息折叠（C 案定稿）：默认收起，每次打开弹窗随 innerHTML 重建自动重置 */
+  const docToggle = $("#rt-doc-toggle"), docBody = $("#rt-doc-body");
+  const flipDoc = () => {
+    const open = docBody.classList.toggle("open");
+    docToggle.classList.toggle("open", open);
+    docToggle.setAttribute("aria-expanded", String(open));
+  };
+  docToggle.addEventListener("click", flipDoc);
+  docToggle.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flipDoc(); }
   });
 }
 
