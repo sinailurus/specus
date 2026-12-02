@@ -62,17 +62,27 @@ def ensure_ini() -> Path:
 
 
 def read_ini() -> dict:
-    """解析 specus.ini，字段缺失/损坏时一律回退默认，避免配置文件问题导致启动失败。"""
+    """解析 specus.ini，字段缺失时回退默认，避免配置问题导致启动失败。
+
+    模板不带节头，而 configparser 对节头之前的裸键值对直接抛
+    MissingSectionHeaderError（并非归入 DEFAULT 节），因此读前自动补一行
+    节头；带显式 [Specus] 节头的文件不受影响。解析异常不再静默，打印提示。"""
     out = {"data_dir": "", "password": "", "port": "", "reset_password": ""}
     try:
-        cp = configparser.ConfigParser()
-        cp.read(INI_PATH, encoding="utf-8")
-        # 模板无节头，configparser 归入 DEFAULT 节；兼容显式 [Specus] 节
-        section = cp["Specus"] if cp.has_section("Specus") else cp.defaults()
-        for k in out:
-            out[k] = (section.get(k) or "").strip()
-    except Exception:
-        pass
+        text = INI_PATH.read_text(encoding="utf-8") if INI_PATH.exists() else ""
+    except OSError:
+        text = ""
+    if text and not text.lstrip().startswith("["):
+        text = "[Specus]\n" + text
+    if text.strip():
+        try:
+            cp = configparser.ConfigParser()
+            cp.read_string(text)
+            section = cp["Specus"] if cp.has_section("Specus") else cp.defaults()
+            for k in out:
+                out[k] = (section.get(k) or "").strip()
+        except configparser.Error as e:
+            print(f"[提示] specus.ini 解析失败，本次按默认配置启动：{e}")
     return out
 
 
