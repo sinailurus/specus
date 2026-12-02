@@ -164,6 +164,10 @@ def print_banner(s: dict, port: int, cf_path: str) -> None:
     print(f"  访问密码      {'已启用' if s['password'] else '未启用'}")
     print(f"  连接器        {cf_path}")
     print("-" * 56)
+    if not s["password"]:
+        print("  [安全提示] 未设置密码：面板无需登录即可操作，且对局域网开放。")
+        print("  仅建议本机自用；若在共用网络，请在 specus.ini 设置 password。")
+        print("-" * 56)
     print("  关闭此窗口或按 Ctrl+C 即停止服务")
     print("=" * 56)
 

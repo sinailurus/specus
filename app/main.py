@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -49,6 +49,8 @@ def _logged_in(request: Request) -> bool:
 
 
 def require_auth(request: Request) -> None:
+    if not auth.auth_enabled():
+        return  # 免密模式：未设置密码视为公开面板，直接放行
     if not _logged_in(request):
         raise HTTPException(status_code=401, detail="未登录")
 
@@ -77,7 +79,10 @@ def login(request: Request, body: dict):
     避免攻击者故意触发全局锁把合法用户锁在门外；锁定期内的错误尝试
     会滚动延长锁定时间，撞库速率不受影响。"""
     if not auth.auth_enabled():
-        return {"ok": True, "msg": "未启用密码保护"}
+        # 免密模式：直接下发会话，前端登录一次即进入面板（与 require_auth 放行一致）
+        resp = JSONResponse({"ok": True, "msg": "未启用密码保护"})
+        _session_cookie(resp)
+        return resp
     ip = _client_ip(request)
     now = time.time()
     pwd_ok = isinstance(body.get("password"), str) and auth.check_password(body["password"])
@@ -166,9 +171,11 @@ def health():
 
 @app.get("/api/me")
 def me(request: Request):
+    enabled = auth.auth_enabled()
     return {
-        "logged_in": _logged_in(request),
-        "auth_enabled": auth.auth_enabled(),
+        # 免密模式视为已登录：前端启动检查据此直接进入面板，不留死锁
+        "logged_in": True if not enabled else _logged_in(request),
+        "auth_enabled": enabled,
         "version": APP_VERSION,
     }
 
