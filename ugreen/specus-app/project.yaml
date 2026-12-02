@@ -1,6 +1,6 @@
 spec_version: "2.1"
 app_id: com.sinailurus.specus
-version: 1.1.1-beta.3
+version: 1.1.1-beta.4
 support_arch:
   - amd64
 supports:
