@@ -923,6 +923,37 @@ function generatePassword() {
   return chars.join("");
 }
 
+async function copyToClipboard(text) {
+  /* 剪贴板写入三级策略（权限模型）：
+     1) 安全上下文（HTTPS/localhost）用 Clipboard API——点击手势内 Chrome/Firefox/Safari 均允许；
+     2) 非安全上下文（局域网 http 直连时 navigator.clipboard 不存在）、
+        权限被拒、或 Safari 异步上下文抛 NotAllowedError 时，
+        降级 execCommand("copy") + 移出视口的 textarea（iOS 需 setSelectionRange）；
+     3) 均失败返回 false，由调用方提示手动复制。 */
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) { /* 落到 fallback */ }
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.top = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function loadPasswordUI() {
   try {
     const d = await api("/api/auth-password");
@@ -968,9 +999,25 @@ function initPasswordUI() {
     $("#pw-show").textContent = "明文 · " + (on ? "开" : "关");
     $("#pw-new").type = on ? "text" : "password";
   });
+  $("#pw-copy").addEventListener("click", async () => {
+    const pw = $("#pw-new").value;
+    if (!pw) return;
+    const ok = await copyToClipboard(pw);
+    if (ok) {
+      const btn = $("#pw-copy"), txt = $("#pw-copy-txt");
+      btn.classList.add("ok");
+      txt.textContent = "已复制";
+      setTimeout(() => { btn.classList.remove("ok"); txt.textContent = "复制"; }, 1500);
+      appAlert("密码已复制到剪贴板，请立即粘贴保存。生成的随机密码只会显示一次，保存后无法查看。");
+    } else {
+      appAlert("复制失败：当前浏览器未授权剪贴板写入。请先打开「明文」开关，手动全选密码复制。");
+    }
+  });
+  $("#pw-copy").disabled = !$("#pw-new").value;
   $("#link-proto-guide").addEventListener("click", () => switchView("proto-help"));
   $("#btn-proto-back").addEventListener("click", () => switchView("settings"));
   $("#pw-new").addEventListener("input", () => {
+    $("#pw-copy").disabled = !$("#pw-new").value;
     const st = $("#pw-strength"), pw = $("#pw-new").value;
     if (!pw) { st.hidden = true; return; }
     const [label, color] = pwStrengthLabel(pw);
