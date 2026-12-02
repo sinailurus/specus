@@ -15,7 +15,7 @@
 </head>
 <body>
 <h1>Specus 使用条款</h1>
-<p class="foot" style="margin-top:4px">更新日期：2026-12-01 · 适用版本：0.4.0 及以上</p>
+<p class="foot" style="margin-top:4px">更新日期：2026-12-02 · 适用版本：1.1.0 及以上</p>
 
 <h2>一、许可</h2>
 <p>Specus 的代码以 <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener">PolyForm Noncommercial License 1.0.0</a> 授权：个人与非商业用途免费使用、修改与分发；商业用途需另行取得作者授权。完整许可文本见仓库 <a href="https://github.com/sinailurus/specus/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a> 文件。镜像内嵌的 cloudflared 为 Cloudflare, Inc. 的 Apache-2.0 开源软件，声明见仓库 <a href="https://github.com/sinailurus/specus/blob/main/THIRD_PARTY.md" target="_blank" rel="noopener">THIRD_PARTY.md</a>。</p>
@@ -30,11 +30,19 @@
 <ul>
 <li>设置强度足够的访问密码：面板经隧道暴露到公网后，密码是你唯一的登录防线。</li>
 <li>妥善保管 Cloudflare API Token 与备份包：备份包含你的配置数据，请勿提供给不信任的第三方。</li>
+<li>妥善保管面板密码：生成的随机密码只在生成时显示一次，保存后无法从面板再次查看，请自行记录保管。</li>
 <li>确保通过隧道发布的内容与服务的合法性：隧道路由指向的服务由你自己提供，其合规性由你负责。</li>
 <li>遵守所在地区法律法规及 Cloudflare 服务条款。</li>
 </ul>
 
-<h2>五、责任限制</h2>
+<h2>五、登录密码的存储与恢复</h2>
+<ul>
+<li>面板密码以加盐哈希（PBKDF2）保存在本机数据目录，明文不落库、不上传到任何第三方。</li>
+<li>忘记面板密码时无法在线找回。恢复依赖部署侧的一次性重置开关（环境变量或桌面版配置文件），需要你能实际接触部署主机；隧道、路由与凭据数据在重置后保留。</li>
+<li>备份包不包含面板密码：用备份恢复部署后，面板密码回退为部署时的初始密码（如未设置则密码停用），请重新设置。</li>
+</ul>
+
+<h2>六、责任限制</h2>
 <p>在适用法律允许的最大范围内，作者不对因使用或无法使用本程序而产生的任何损害承担责任。适用法律强制规定的除外。</p>
 
 <div class="foot">Specus · Copyright (c) 2026 sinailurus · 本页不设任何推广或统计组件。</div>
