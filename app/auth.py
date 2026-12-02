@@ -2,9 +2,9 @@
 """密码登录与签名 Cookie。
 
 设计要点：
-- 单用户自部署场景，只有环境变量里的一把密码，无用户表；
+- 单用户自部署场景，无用户表；密码来源两级：面板设置（DB 哈希）> 环境变量初始值；
 - 密码为空时关闭鉴权（纯内网场景）；
-- 签名密钥持久化在数据目录，容器重启后登录态不失效；
+- 签名密钥持久化在数据目录，容器重启后登录态不失效；改密后轮换，旧会话全部失效；
 - 取客户端 IP 时优先读 CF-Connecting-IP（经 CDN 时由其覆盖写入，不可伪造），
   不信任可任意伪造的 X-Forwarded-For。
 """
@@ -21,9 +21,51 @@ SECRET_FILE = os.path.join(DATA_DIR, "secret.key")
 
 AUTH_PASSWORD = os.environ.get("AUTH_PASSWORD", "").strip()
 
+# 面板内设置的密码存 settings 表（加盐哈希），与 env 初始密码互不写回
+PASSWORD_HASH_KEY = "auth_password_hash"
+PBKDF2_ITERATIONS = 200_000
+
+
+def _reset_flag() -> bool:
+    """AUTH_PASSWORD_RESET=1：忘记密码兜底开关（只认本机环境变量/ini）。"""
+    return os.environ.get("AUTH_PASSWORD_RESET", "").strip().lower() in ("1", "true", "yes")
+
+
+def _get_hash() -> str:
+    from .db import db, get_setting
+    with db() as conn:
+        return get_setting(conn, PASSWORD_HASH_KEY, "")
+
+
+def set_password_hash(password: str) -> None:
+    """面板设置新密码：PBKDF2 加盐哈希落库，不落明文。"""
+    salt = os.urandom(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ITERATIONS)
+    rec = f"pbkdf2${PBKDF2_ITERATIONS}${salt.hex()}${dk.hex()}"
+    from .db import db, set_setting
+    with db() as conn:
+        set_setting(conn, PASSWORD_HASH_KEY, rec)
+
+
+def _clear_password_hash() -> None:
+    from .db import db
+    with db() as conn:
+        conn.execute("DELETE FROM settings WHERE key=?", (PASSWORD_HASH_KEY,))
+
+
+def clear_custom_password_if_reset() -> None:
+    """启动时执行重置开关：清除面板密码，回退环境变量初始值。"""
+    if _reset_flag() and _get_hash():
+        _clear_password_hash()
+
 
 def auth_enabled() -> bool:
-    return bool(AUTH_PASSWORD)
+    return bool(_get_hash() or AUTH_PASSWORD)
+
+
+def password_source() -> str:
+    """密码来源：custom=面板设置，env=环境变量/ini 初始值，none=未启用。"""
+    return "custom" if _get_hash() else ("env" if AUTH_PASSWORD else "none")
 
 
 def _secret() -> bytes:
@@ -64,7 +106,24 @@ def verify_token(token: str | None) -> bool:
 
 
 def check_password(password: str) -> bool:
-    """常数时间比较，防时序侧信道。"""
+    """面板哈希优先；无面板密码时与 env 初始值常数时间比较，防时序侧信道。"""
+    rec = _get_hash()
+    if rec:
+        try:
+            _, iters, salt_hex, hash_hex = rec.split("$")
+            dk = hashlib.pbkdf2_hmac(
+                "sha256", password.encode(), bytes.fromhex(salt_hex), int(iters))
+            return hmac.compare_digest(dk.hex(), hash_hex)
+        except (ValueError, TypeError):
+            return False
     return hmac.compare_digest(
         password.encode(), (AUTH_PASSWORD or "").encode()
     )
+
+
+def rotate_session_secret() -> None:
+    """轮换签名密钥：使所有已签发会话失效（改密后调用）。"""
+    try:
+        os.remove(SECRET_FILE)
+    except FileNotFoundError:
+        pass

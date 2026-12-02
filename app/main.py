@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0-beta.1"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -127,6 +127,34 @@ def login(request: Request, body: dict):
 def logout():
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(auth.COOKIE_NAME)
+    return resp
+
+
+@app.get("/api/auth-password")
+def auth_password_get(request: Request):
+    """登录密码状态（设置页「登录密码」卡片用）。"""
+    require_auth(request)
+    return {
+        "enabled": auth.auth_enabled(),
+        "source": auth.password_source(),
+        "reset_pending": auth._reset_flag(),
+    }
+
+
+@app.put("/api/auth-password")
+def auth_password_put(request: Request, body: dict):
+    """面板内修改登录密码：哈希落库并轮换签名密钥。
+
+    轮换后所有旧会话失效；响应用新密钥给当前设备签发新 Cookie，无缝续登。
+    """
+    require_auth(request)
+    pw = body.get("password")
+    if not isinstance(pw, str) or not 6 <= len(pw) <= 128:
+        raise HTTPException(status_code=400, detail="密码长度需在 6 到 128 位之间")
+    auth.set_password_hash(pw)
+    auth.rotate_session_secret()
+    resp = JSONResponse({"ok": True})
+    _session_cookie(resp)
     return resp
 
 
@@ -760,6 +788,13 @@ def help_credentials():
         return HTMLResponse(f.read(), headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/help/password-reset", response_class=HTMLResponse)
+def help_password_reset():
+    """忘记密码恢复指引（源 static/docs/password-reset.zh.html）。"""
+    with open("static/docs/password-reset.zh.html", encoding="utf-8") as f:
+        return HTMLResponse(f.read(), headers={"Cache-Control": "no-cache"})
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
     """黑匣子：任何漏网异常都落盘 /data/error.log 并向前端返回异常摘要。
@@ -781,10 +816,14 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 @app.on_event("startup")
 def on_startup():
-    """开机自连：容器重启后按 connector_state.enabled 重新拉起隧道。
+    """启动钩子：先执行忘记密码重置开关，再做开机自连（失败不阻塞服务）。"""
+    try:
+        auth.clear_custom_password_if_reset()
+    except Exception as e:  # 重置失败不阻塞启动，登录仍按旧逻辑
+        print(f"[startup] 密码重置开关执行失败: {e}")
 
-    放在后台线程执行，失败不阻塞服务启动（守护线程自带退避重试）。
-    """
+    # 开机自连：容器重启后按 connector_state.enabled 重新拉起隧道。
+    # 放在后台线程执行，失败不阻塞服务启动（守护线程自带退避重试）。
     if os.environ.get("SPECUS_NO_AUTOSTART") == "1":
         return
 

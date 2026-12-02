@@ -75,6 +75,51 @@ Docker Desktop 的 host 网络指向虚拟机而非 Windows 本机，请使用 c
 
 桌面版数据保存在 exe（或 Specus）旁的 `data` 文件夹，可经 `specus.ini` 改路径。
 
+## 忘记密码怎么办
+
+面板密码不做网页找回。按部署方式选择对应的重置方法，操作全程只在本机进行；恢复登录后建议立即重新设置强密码。重置只影响登录密码，隧道、路由与凭据数据全部保留。
+
+### Docker Compose 部署
+
+1. 打开 docker-compose.yml，在 specus 服务的 environment 中新增一行：
+
+   ```yaml
+   AUTH_PASSWORD_RESET: "1"
+   ```
+
+2. 重新启动容器：`docker compose up -d`
+3. 用初始密码（`.env` 中的 `AUTH_PASSWORD`，未设置则直接进入面板）登录
+4. 登录成功后，把 `AUTH_PASSWORD_RESET` 这行删掉并再次重启容器
+5. 在「设置 → 登录密码」重新设置密码
+
+### 绿联 UGOS Pro Docker 部署
+
+按容器创建方式二选一，全程网页操作，无需 SSH。
+
+方式 A：通过「项目」（Compose）创建的容器
+
+1. 打开 Docker 应用 → 项目，找到 specus 项目 → 编辑 Compose 配置
+2. 在 specus 服务的 environment 中新增一行：`- AUTH_PASSWORD_RESET=1`
+3. 点击重新部署（容器自动重建，数据不受影响）
+4. 用初始密码登录面板，重新设置密码
+5. 再次编辑 Compose 配置，删除该行并重新部署
+
+方式 B：手动创建的容器
+
+1. 打开 Docker 应用 → 容器，停止 specus 后点右侧「···」→ 编辑
+2. 在环境变量中新增：名称 `AUTH_PASSWORD_RESET`，值 `1`，保存并启动
+3. 用初始密码登录面板，重新设置密码
+4. 再次编辑，删除该环境变量并重启
+
+### 桌面版（Windows / macOS）
+
+1. 用记事本（macOS 用文本编辑）打开 Specus 旁边的 `specus.ini`
+2. 在末尾新增一行：`reset_password = 1`
+3. 保存后重新启动 Specus，用初始密码（ini 中的 `password` 字段）登录
+4. 登录成功后，删掉 `reset_password` 这一行并再次重启，然后在「设置 → 登录密码」重新设置密码
+
+如果连初始密码也丢失：删除 `specus.ini` 后重启会重新生成默认配置（密码停用）；数据都在 `data` 文件夹，不受影响。
+
 ## 安全建议
 
 - 面板经隧道暴露公网前，务必在 `.env`（或 `specus.ini`）设置 12 位以上随机 `AUTH_PASSWORD`
