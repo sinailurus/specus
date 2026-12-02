@@ -1199,22 +1199,29 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!mask || mask.hidden) return;
     const box = mask.querySelector(".modal");
     if (!box) return;
-    /* 键盘高度判定双通道：visualViewport 收缩量（精准），
-       不支持的壳浏览器退化为 window 收缩量（adjustResize 内核），
-       两者都不触发时由 focusin 兜底（平推内核） */
-    const shrink = vv ? (baseH - vv.height) : 0;
+    /* 三种内核行为分开处理，绝不能双重补偿：
+       a) winShrink 大：内核自动缩小 layout viewport（resizes-content / adjustResize），
+          mask(fixed inset:0) 已贴键盘上沿——只限高，不再垫 padding；
+       b) 只有 vvShrink 大（iOS Safari / 旧 Chromium）：mask 仍是全屏高，
+          需把贴底基准垫到键盘上沿（paddingBottom）再限高；
+       c) 两者皆无（平推内核）：由 focusin 兜底处理。 */
     const winShrink = baseH - window.innerHeight;
-    const kbHeight = Math.max(shrink, winShrink);
-    const keyboard = kbHeight > 120;
-    if (keyboard) {
-      /* sheet 贴底基准从屏幕底上移到键盘上沿，弹层限高在可视区内滚动 */
-      mask.style.paddingBottom = Math.round(kbHeight) + "px";
-      box.style.maxHeight = Math.max(240, Math.round(baseH - kbHeight) - 16) + "px";
+    const vvShrink = vv ? baseH - vv.height : 0;
+    if (winShrink > 120) {
+      mask.style.paddingBottom = "";
+      box.style.maxHeight = Math.max(240, Math.round(window.innerHeight) - 16) + "px";
       const active = document.activeElement;
       if (active && box.contains(active) && active.scrollIntoView) {
         active.scrollIntoView({ block: "center" });
       }
-    } else {
+    } else if (vvShrink > 120) {
+      mask.style.paddingBottom = Math.round(vvShrink) + "px";
+      box.style.maxHeight = Math.max(240, Math.round(vv.height) - 16) + "px";
+      const active = document.activeElement;
+      if (active && box.contains(active) && active.scrollIntoView) {
+        active.scrollIntoView({ block: "center" });
+      }
+    } else if (!window.__kbFallback) {
       mask.style.paddingBottom = "";
       box.style.maxHeight = "";
     }
