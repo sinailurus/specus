@@ -565,6 +565,33 @@ input[type="checkbox"]:checked::after {
 .modal-confirm h3 { margin: 0 0 6px; font-size: 15px; }
 
 /* ---- 移动端 ---- */
+/* C 案弹窗（2026-12-02 定稿小样）：居中卡形态 + 下锚折中 + 折叠说明 + ✕ 关闭钮 */
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.modal-x {
+  border: none; background: transparent; cursor: pointer;
+  color: var(--text-soft); font-size: 17px; line-height: 1;
+  padding: 8px; margin: -8px; font-family: inherit;
+}
+.modal-x:active { color: var(--text); }
+/* 详细信息折叠（默认收起，解决弹窗底部说明文字密集堆叠） */
+.doc-toggle {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 14px; padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  font-size: 12px; color: #ffb37a; cursor: pointer; user-select: none;
+}
+.doc-toggle svg { width: 11px; height: 11px; flex: none; transition: transform .18s ease; }
+.doc-toggle.open svg { transform: rotate(180deg); }
+.doc-toggle.open { color: var(--text-soft); }
+.doc-body { display: none; }
+.doc-body.open { display: block; }
+.doc-card {
+  margin-top: 8px; padding: 9px 10px;
+  background: rgba(10, 16, 28, .4); border-radius: 9px;
+  font-size: 11px; color: var(--text-soft); line-height: 1.8;
+}
+.doc-card b { color: var(--text-soft); font-weight: 600; }
+
 @media (max-width: 820px) {
   .app { flex-direction: column; }
   /* 顶栏玻璃化：sticky 钉顶 + 实色档玻璃（.82+blur8 定稿参数），
@@ -617,18 +644,19 @@ input[type="checkbox"]:checked::after {
   /* 路由卡例外：右列保持贴右（开关/按钮纵排），不整行铺开 */
   .route-card .ops { width: auto; }
   .route-date { margin-left: 0; }
-  /* 表单弹窗手机整屏窗口（三段式），栏用 backdrop-blur 玻璃叠滚：
+  /* 表单弹窗手机端 C 案（2026-12-02 定稿小样）：居中卡形态 + 下锚折中——
+     四向留边、16px 圆角、矮卡偏下（底距 22px 落拇指区）、高卡撑到 92% 内滚；
      .modal 自身做滚动容器，标题栏 sticky 钉顶 / 操作栏 sticky 钉底，
      滚动内容从栏下穿过时被实色档玻璃（.82+blur8 定稿参数）糊化，无硬分割线；
      渐变条作为栏边缘的过渡辅助；确认弹窗保持居中小卡 */
-  .modal-mask { align-items: stretch; padding: 0; }
+  .modal-mask { align-items: flex-end; padding: 12px 10px 22px; }
   .modal-confirm-mask { align-items: center; }
   .modal {
     max-width: none;
-    height: 100dvh;
-    min-height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
+    min-height: 0;
+    height: auto;
+    max-height: 92%;
+    border-radius: 16px;
     display: flex;
     flex-direction: column;
     padding: 0;
@@ -636,8 +664,7 @@ input[type="checkbox"]:checked::after {
   }
   .modal h3 {
     margin: 0;
-    padding: 14px 18px calc(12px);
-    padding-top: calc(14px + env(safe-area-inset-top));
+    padding: 14px 18px 12px;
     flex: none;
     position: sticky;
     top: 0;
