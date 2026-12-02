@@ -36,8 +36,30 @@ jobs:
             echo "::error::tag ${GITHUB_REF_NAME} 与 APP_VERSION ${APP_VERSION} 不一致（版本号提交漏了？）"; exit 1
           }
           echo "版本一致：${GITHUB_REF_NAME}"
+  # 发版前跑脚本式单测（格式兼容 / 业务逻辑），红了就不出镜像和安装包
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装依赖
+        run: pip install -r requirements.txt
+
+      - name: 单测
+        run: |
+          for t in tests/test_format_compat.py tests/test_core.py; do
+            echo "== $t"
+            python "$t"
+          done
+
   build-desktop:
-    needs: verify-version
+    needs: [verify-version, unit-tests]
     if: startsWith(github.ref, 'refs/tags/') && (!contains(github.ref, '-beta') || inputs.force_release == 'true')
     runs-on: ${{ matrix.os }}
     permissions:
