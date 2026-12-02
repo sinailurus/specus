@@ -14,7 +14,7 @@ EXE_ICON = ('packaging/specus.ico' if sys.platform == 'win32'
 
 a = Analysis(
     ['desktop/run_specus.py'],
-    pathex=[],
+    pathex=['.'],  # 仓库根加入模块搜索：入口在 desktop/ 子目录，app 包在根目录
     binaries=[],
     datas=[('static', 'static')],
     # uvicorn 启动时按 loop/protocol 动态导入子模块，显式声明防漏；app 包整体随入口收集
