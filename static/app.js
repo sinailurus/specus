@@ -481,8 +481,9 @@ async function openRouteModal(edit) {
       <input id="rt-notls" type="checkbox">
       <label for="rt-notls">忽略上游自签证书校验</label>
     </div>
-    <p class="hint" id="rt-notls-hint" style="margin-top:-6px"></p>
-    <p class="hint">访客到 Cloudflare 的一段始终是 HTTPS（自动配证书），此处协议仅指 NAS 内部最后一跳。保存时自动匹配 DNS Zone 并写入 CNAME 记录${isEdit ? "；改动公网域名会同步更新解析记录" : ""}。连接器运行中会自动热重启使变更生效（约几秒）。</p>`,
+    <p class="hint" id="rt-notls-hint"></p>
+    <p class="hint">访客到 Cloudflare 的一段始终是 HTTPS（自动配证书），此处协议仅指 NAS 内部最后一跳。</p>
+    <p class="hint">保存时自动匹配 DNS Zone 并写入 CNAME 记录${isEdit ? "；改动公网域名会同步更新解析记录" : ""}。连接器运行中会自动热重启使变更生效（约几秒）。</p>`,
     async () => {
       let svc = $("#rt-service").value.trim();
       if (!/^https?:\/\//i.test(svc)) svc = rtSel.get() + "://" + svc;
@@ -1186,18 +1187,29 @@ document.addEventListener("DOMContentLoaded", () => {
    并让聚焦输入框滚回视野），键盘收起后恢复。暴露 __fitModal 供无头验证。 */
 (function () {
   const vv = window.visualViewport;
-  if (!vv) return;
+  let baseH = window.innerHeight;
+  window.addEventListener("resize", () => {
+    clearTimeout(fitModal._wr);
+    /* 高度回涨视为键盘收起，恢复基准 */
+    if (window.innerHeight > baseH) baseH = window.innerHeight;
+    fitModal._wr = setTimeout(fitModal, 60);
+  });
   function fitModal() {
     const mask = document.getElementById("modal-mask");
     if (!mask || mask.hidden) return;
     const box = mask.querySelector(".modal");
     if (!box) return;
-    const kbHeight = window.innerHeight - vv.height;
+    /* 键盘高度判定双通道：visualViewport 收缩量（精准），
+       不支持的壳浏览器退化为 window 收缩量（adjustResize 内核），
+       两者都不触发时由 focusin 兜底（平推内核） */
+    const shrink = vv ? (baseH - vv.height) : 0;
+    const winShrink = baseH - window.innerHeight;
+    const kbHeight = Math.max(shrink, winShrink);
     const keyboard = kbHeight > 120;
     if (keyboard) {
       /* sheet 贴底基准从屏幕底上移到键盘上沿，弹层限高在可视区内滚动 */
       mask.style.paddingBottom = Math.round(kbHeight) + "px";
-      box.style.maxHeight = Math.max(240, Math.round(vv.height) - 16) + "px";
+      box.style.maxHeight = Math.max(240, Math.round(baseH - kbHeight) - 16) + "px";
       const active = document.activeElement;
       if (active && box.contains(active) && active.scrollIntoView) {
         active.scrollIntoView({ block: "center" });
@@ -1207,7 +1219,46 @@ document.addEventListener("DOMContentLoaded", () => {
       box.style.maxHeight = "";
     }
   }
-  vv.addEventListener("resize", fitModal);
-  vv.addEventListener("scroll", fitModal);
+  if (vv) {
+    vv.addEventListener("resize", fitModal);
+    vv.addEventListener("scroll", fitModal);
+  }
+  /* 平推内核（键盘不改变任何视口尺寸）兜底：聚焦弹层输入框时，
+     若短暂等待后仍无键盘迹象，按保守键盘高度 300px 压缩弹层并居中聚焦框 */
+  let kbTimer = null;
+  document.addEventListener("focusin", (e) => {
+    const mask = document.getElementById("modal-mask");
+    if (!mask || mask.hidden || !mask.contains(e.target)) return;
+    if (!e.target.matches("input, textarea, select")) return;
+    clearTimeout(kbTimer);
+    kbTimer = setTimeout(() => {
+      const kb = vv ? Math.max(baseH - vv.height, baseH - window.innerHeight) : 0;
+      if (kb <= 120 && window.innerHeight >= baseH - 5) {
+        /* 视口毫无变化 → 判定为平推内核，用保守键盘高度兜底 */
+        mask.style.paddingBottom = "300px";
+        const box = mask.querySelector(".modal");
+        if (box) box.style.maxHeight = Math.max(240, baseH - 316) + "px";
+        if (e.target.scrollIntoView) e.target.scrollIntoView({ block: "center" });
+        window.__kbFallback = true;
+      }
+    }, 350);
+  });
+  document.addEventListener("focusout", (e) => {
+    clearTimeout(kbTimer);
+    /* 失焦后若没有其他聚焦目标，延迟恢复（等键盘收起动画） */
+    setTimeout(() => {
+      const mask = document.getElementById("modal-mask");
+      if (!mask || mask.hidden) return;
+      const anyFocus = mask.contains(document.activeElement) &&
+        document.activeElement.matches("input, textarea, select");
+      const kb = vv ? Math.max(baseH - vv.height, baseH - window.innerHeight) : 0;
+      if (!anyFocus && kb <= 120) {
+        mask.style.paddingBottom = "";
+        const box = mask.querySelector(".modal");
+        if (box) box.style.maxHeight = "";
+        window.__kbFallback = false;
+      }
+    }, 400);
+  });
   window.__fitModal = fitModal;
 })();
