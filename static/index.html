@@ -197,14 +197,12 @@
             <p class="hint warn" id="pw-reset-warn" hidden>重置开关（AUTH_PASSWORD_RESET）仍处于开启状态：重启后会再次清除面板内设置的密码。恢复登录后请先移除该环境变量或 ini 开关并重启，再设置新密码。</p>
             <div class="form-row">
               <label for="pw-new">新密码（6 至 128 位）</label>
-              <div class="pw-input-row">
-                <input id="pw-new" type="password" maxlength="128" placeholder="输入新密码或点击生成" autocomplete="new-password">
-                <label class="pw-show" for="pw-show-toggle"><input type="checkbox" id="pw-show-toggle">显示明文</label>
-              </div>
+              <input id="pw-new" type="password" maxlength="128" placeholder="输入新密码或点击生成" autocomplete="new-password">
               <p class="hint" id="pw-strength" hidden></p>
             </div>
             <div class="ops" style="margin-top:10px;gap:8px">
               <button id="pw-generate" class="btn small" type="button">生成随机密码</button>
+              <button id="pw-show" class="pill-toggle" type="button" aria-pressed="false">显示明文 · 关</button>
               <button id="pw-save" class="btn primary small" type="button">保存新密码</button>
             </div>
             <p class="hint">保存后所有已登录设备（包括当前设备）将退出登录，请使用新密码重新登录。

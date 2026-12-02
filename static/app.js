@@ -961,8 +961,12 @@ function initPasswordUI() {
     $("#pw-new").value = generatePassword();
     $("#pw-new").dispatchEvent(new Event("input"));
   });
-  $("#pw-show-toggle").addEventListener("change", () => {
-    $("#pw-new").type = $("#pw-show-toggle").checked ? "text" : "password";
+  $("#pw-show").addEventListener("click", () => {
+    const on = $("#pw-show").getAttribute("aria-pressed") !== "true";
+    $("#pw-show").setAttribute("aria-pressed", String(on));
+    $("#pw-show").classList.toggle("on", on);
+    $("#pw-show").textContent = "显示明文 · " + (on ? "开" : "关");
+    $("#pw-new").type = on ? "text" : "password";
   });
   $("#link-proto-guide").addEventListener("click", () => switchView("proto-help"));
   $("#btn-proto-back").addEventListener("click", () => switchView("settings"));
