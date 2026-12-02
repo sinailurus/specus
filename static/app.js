@@ -18,9 +18,14 @@ async function api(path, opts = {}) {
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
+    // 会话失效（改密/过期）统一回登录页；登录接口自身的 401 除外
+    if (resp.status === 401 && path !== "/api/login") {
+      $("#view-app").hidden = true;
+      $("#view-login").hidden = false;
+      $("#login-password").value = "";
+    }
     const detail = data.detail;
     if (typeof detail === "string") throw new Error(detail);
-    // detail 非字符串（后端未捕获或网关错误）时至少带上状态码，便于定位
     throw new Error("请求失败（HTTP " + resp.status + "）");
   }
   return data;
@@ -932,18 +937,19 @@ async function loadPasswordUI() {
 async function savePassword() {
   const pw = $("#pw-new").value;
   if (!pw || pw.length < 6) { appAlert("密码长度需在 6 到 128 位之间"); return; }
-  const msg = $("#pw-msg");
   openConfirm("修改登录密码",
-    "保存后所有已登录设备将被登出，包括当前设备（当前设备自动续登）。确定修改？",
+    "保存后所有已登录设备（包括当前设备）将退出登录，需使用新密码重新登录。确定修改？",
     async () => {
       try {
         await api("/api/auth-password", { method: "PUT", body: JSON.stringify({ password: pw }) });
-        $("#pw-new").value = "";
-        $("#pw-strength").hidden = true;
-        msg.textContent = "已保存：新密码即时生效，请牢记。";
-        msg.hidden = false;
-        loadPasswordUI();
+        // 行为统一：改密后当前设备也回登录页，当场用新密码验证
+        await api("/api/logout", { method: "POST" });
+        $("#view-app").hidden = true;
+        $("#view-login").hidden = false;
+        $("#login-password").value = "";
+        appAlert("登录密码已更新，请使用新密码重新登录。");
       } catch (e) {
+        const msg = $("#pw-msg");
         msg.textContent = "保存失败：" + (e.message || "请求失败");
         msg.hidden = false;
       }
