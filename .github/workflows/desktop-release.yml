@@ -1,0 +1,101 @@
+name: Desktop Release (Windows & macOS)
+
+# v1.0.0 起：tag 推送时打包 Windows x64 + macOS 双架构一键部署包并挂到 GitHub Release
+# 结构照抄 SubDeck docker-publish.yml 桌面双 job 定稿；cloudflared 随包内置（构建时下载官方二进制）
+# UPK（绿联）暂不随正式版构建，另行手工打包
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      force_release:
+        description: 为 beta 标签强制发布 Release（仅指定测试版需要时开启）
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    if: startsWith(github.ref, 'refs/tags/') && (!contains(github.ref, '-beta') || inputs.force_release == 'true')
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x64
+            cf_url: https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe
+            cf_name: cloudflared.exe
+          - os: macos-15
+            platform: macos-apple-silicon
+            cf_url: https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-arm64.tgz
+            cf_name: cloudflared
+          - os: macos-15-intel
+            platform: macos-intel
+            cf_url: https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-amd64.tgz
+            cf_name: cloudflared
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装依赖
+        run: pip install -r requirements.txt pyinstaller
+
+      - name: 下载官方 cloudflared（Windows）
+        if: runner.os == 'Windows'
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-assets/bin | Out-Null
+          Invoke-WebRequest -Uri "${{ matrix.cf_url }}" -OutFile "dist-assets/bin/${{ matrix.cf_name }}"
+
+      - name: 下载官方 cloudflared（macOS）
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist-assets/bin
+          curl -fsSL --retry 2 "${{ matrix.cf_url }}" | tar -xzO cloudflared > "dist-assets/bin/${{ matrix.cf_name }}"
+          chmod +x "dist-assets/bin/${{ matrix.cf_name }}"
+
+      - name: PyInstaller 打包
+        run: pyinstaller specus.spec --noconfirm
+
+      - name: 组装发行包（Specus + bin + ini 模板 + 使用说明）
+        id: zip
+        shell: python
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          import os, zipfile
+          tag = os.environ["TAG_NAME"].lstrip("v")
+          platform = os.environ["PLATFORM"]
+          out = f"Specus-{tag}-{platform}.zip"
+          exe = "dist/Specus.exe" if platform.startswith("windows") else "dist/Specus"
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+              z.write(exe, os.path.basename(exe))
+              z.write("dist-assets/bin/cloudflared.exe" if platform.startswith("windows") else "dist-assets/bin/cloudflared",
+                      "bin/" + ("cloudflared.exe" if platform.startswith("windows") else "cloudflared"))
+              z.write("desktop/specus.ini", "specus.ini")
+              if platform.startswith("windows"):
+                  z.write("desktop/使用说明.txt", "使用说明.txt")
+              else:
+                  z.write("desktop/使用说明-Mac.txt", "使用说明-Mac.txt")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"zip={out}\n")
+          print("built", out)
+
+      - name: 发布到 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.zip.outputs.zip }}
+          body: |
+            **Windows 一键部署包**：下载 Specus-*-windows-x64.zip → 解压 → 双击 Specus.exe。
+            **macOS 部署包**：按芯片下载 apple-silicon（M 系列）或 intel 包 → 解压 → 双击 Specus；首次打开需在「系统设置 → 隐私与安全性」放行，详见包内「使用说明-Mac.txt」。
+            连接器 cloudflared 已随包内置，无需单独安装。使用方法见压缩包内说明文件。Docker / NAS 用户请继续拉取镜像。
