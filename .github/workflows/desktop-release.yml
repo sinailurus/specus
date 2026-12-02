@@ -17,7 +17,27 @@ permissions:
   contents: write
 
 jobs:
+  # tag 必须与 app/main.py 的 APP_VERSION 一致，避免镜像 / 安装包带着错误版本号发出
+  verify-version:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 校验 tag 与 APP_VERSION 一致
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
+            echo "非 tag 触发（${GITHUB_REF_NAME}），跳过校验"; exit 0
+          fi
+          APP_VERSION=$(grep -oP '^APP_VERSION = "\K[^"]+' app/main.py)
+          test -n "$APP_VERSION" || { echo "app/main.py 里找不到 APP_VERSION"; exit 1; }
+          test "${GITHUB_REF_NAME}" = "v${APP_VERSION}" || {
+            echo "::error::tag ${GITHUB_REF_NAME} 与 APP_VERSION ${APP_VERSION} 不一致（版本号提交漏了？）"; exit 1
+          }
+          echo "版本一致：${GITHUB_REF_NAME}"
   build-desktop:
+    needs: verify-version
     if: startsWith(github.ref, 'refs/tags/') && (!contains(github.ref, '-beta') || inputs.force_release == 'true')
     runs-on: ${{ matrix.os }}
     permissions:
@@ -91,11 +111,12 @@ jobs:
               f.write(f"zip={out}\n")
           print("built", out)
 
+      - name: 生成 Release 说明（摘自 CHANGELOG）
+        shell: bash
+        run: python scripts/release_notes.py "${GITHUB_REF_NAME#v}" --prepend packaging/release-notes-header.md --output release_notes.md
+
       - name: 发布到 GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ steps.zip.outputs.zip }}
-          body: |
-            **Windows 一键部署包**：下载 Specus-*-windows-x64.zip → 解压 → 双击 Specus.exe。
-            **macOS 部署包**：按芯片下载 apple-silicon（M 系列）或 intel 包 → 解压 → 双击 Specus；首次打开需在「系统设置 → 隐私与安全性」放行，详见包内「使用说明-Mac.txt」。
-            连接器 cloudflared 已随包内置，无需单独安装。使用方法见压缩包内说明文件。Docker / NAS 用户请继续拉取镜像。
+          body_path: release_notes.md
