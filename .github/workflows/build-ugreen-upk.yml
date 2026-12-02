@@ -51,9 +51,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: docker.io/sinailurus/specus:${APP_VERSION}
-        env:
-          APP_VERSION: ${{ env.APP_VERSION }}
+          tags: docker.io/sinailurus/specus:${{ env.APP_VERSION }}
 
       - name: Export image tar
         run: |
