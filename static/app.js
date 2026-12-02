@@ -1190,9 +1190,12 @@ document.addEventListener("DOMContentLoaded", () => {
   let baseH = window.innerHeight;
   window.addEventListener("resize", () => {
     clearTimeout(fitModal._wr);
-    /* 高度回涨视为键盘收起，恢复基准 */
+    /* 高度回涨视为键盘收起，恢复基准并回正滚动 */
     if (window.innerHeight > baseH) baseH = window.innerHeight;
-    fitModal._wr = setTimeout(fitModal, 60);
+    fitModal._wr = setTimeout(() => {
+      fitModal();
+      if (window.innerHeight >= baseH - 5) snapBack();
+    }, 60);
   });
   function fitModal() {
     const mask = document.getElementById("modal-mask");
@@ -1230,6 +1233,42 @@ document.addEventListener("DOMContentLoaded", () => {
     vv.addEventListener("resize", fitModal);
     vv.addEventListener("scroll", fitModal);
   }
+  /* 自动回正：部分内核键盘 pan 过页面后滚动位置不归位，弹层视觉随文档偏移、
+     顶部内容卡在视口外。弹层打开期间文档不允许停留滚动，键盘收起/失焦恢复时平滑回顶。 */
+  let snapping = false;
+  function snapBack() {
+    const y = Math.max(window.pageYOffset, document.documentElement.scrollTop,
+                       document.body ? document.body.scrollTop : 0);
+    if (y <= 0 || snapping) return;
+    snapping = true;
+    let smoothed = false;
+    try {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      smoothed = window.pageYOffset > 0;  /* 旧内核忽略参数直接瞬跳 */
+    } catch (e) { /* 走瞬跳兜底 */ }
+    if (!smoothed) {
+      document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    }
+    /* 动画结束解除标志；超时保险防内核不触发 scroll 事件 */
+    const done = () => { snapping = false; };
+    window.addEventListener("scroll", function once() {
+      if (window.pageYOffset <= 0) {
+        window.removeEventListener("scroll", once);
+        setTimeout(done, 50);
+      }
+    }, { passive: true });
+    setTimeout(done, 600);
+  }
+  let snapRaf = 0;
+  window.addEventListener("scroll", () => {
+    if (document.getElementById("modal-mask")?.hidden || snapping) return;
+    if (snapRaf) return;
+    snapRaf = requestAnimationFrame(() => {
+      snapRaf = 0;
+      snapBack();
+    });
+  }, { passive: true });
   /* 平推内核（键盘不改变任何视口尺寸）兜底：聚焦弹层输入框时，
      若短暂等待后仍无键盘迹象，按保守键盘高度 300px 压缩弹层并居中聚焦框 */
   let kbTimer = null;
@@ -1264,6 +1303,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const box = mask.querySelector(".modal");
         if (box) box.style.maxHeight = "";
         window.__kbFallback = false;
+        snapBack();
       }
     }, 400);
   });
