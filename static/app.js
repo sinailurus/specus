@@ -1211,8 +1211,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const winShrink = baseH - window.innerHeight;
     const vvShrink = vv ? baseH - vv.height : 0;
     if (winShrink > 120) {
+      /* 全屏窗口的 100dvh 已自动跟随收缩视口，无需 JS 限高 */
+      const fullscreen = matchMedia("(max-width: 767px)").matches;
       mask.style.paddingBottom = "";
-      box.style.maxHeight = Math.max(240, Math.round(window.innerHeight) - 16) + "px";
+      box.style.maxHeight = fullscreen ? "" : Math.max(240, Math.round(window.innerHeight) - 16) + "px";
       const active = document.activeElement;
       if (active && box.contains(active) && active.scrollIntoView) {
         active.scrollIntoView({ block: "center" });
@@ -1233,42 +1235,69 @@ document.addEventListener("DOMContentLoaded", () => {
     vv.addEventListener("resize", fitModal);
     vv.addEventListener("scroll", fitModal);
   }
-  /* 自动回正：部分内核键盘 pan 过页面后滚动位置不归位，弹层视觉随文档偏移、
-     顶部内容卡在视口外。弹层打开期间文档不允许停留滚动，键盘收起/失焦恢复时平滑回顶。 */
+  /* 自动回正：部分内核键盘 pan 是合成器层偏移（visualViewport.offsetTop），
+     不产生文档 scroll 事件、scrollTo 管不到偏移本身，必须失焦让内核复位；
+     文档滚动残留则平滑回顶。三条触发线：pan 检测 / 键盘收起 / 定时巡检兜底。 */
   let snapping = false;
-  function snapBack() {
+  function snapBack(force) {
+    const mask = document.getElementById("modal-mask");
+    const active = document.activeElement;
+    const typing = mask && !mask.hidden && active && mask.contains(active) &&
+      active.matches("input, textarea, select");
+    /* 输入中不打断（浏览器 pan 是为了露出输入框）；强制档用于键盘已收起场景 */
+    if (typing && !force) return;
+    if (force && typing && active.blur) active.blur();
     const y = Math.max(window.pageYOffset, document.documentElement.scrollTop,
                        document.body ? document.body.scrollTop : 0);
-    if (y <= 0 || snapping) return;
-    snapping = true;
-    let smoothed = false;
-    try {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      smoothed = window.pageYOffset > 0;  /* 旧内核忽略参数直接瞬跳 */
-    } catch (e) { /* 走瞬跳兜底 */ }
-    if (!smoothed) {
-      document.documentElement.scrollTop = 0;
-      if (document.body) document.body.scrollTop = 0;
-    }
-    /* 动画结束解除标志；超时保险防内核不触发 scroll 事件 */
-    const done = () => { snapping = false; };
-    window.addEventListener("scroll", function once() {
-      if (window.pageYOffset <= 0) {
-        window.removeEventListener("scroll", once);
-        setTimeout(done, 50);
+    if (y > 0 && !snapping) {
+      snapping = true;
+      let smoothed = false;
+      try {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        smoothed = window.pageYOffset > 0;  /* 旧内核忽略参数直接瞬跳 */
+      } catch (e) { /* 走瞬跳兜底 */ }
+      if (!smoothed) {
+        document.documentElement.scrollTop = 0;
+        if (document.body) document.body.scrollTop = 0;
       }
-    }, { passive: true });
-    setTimeout(done, 600);
+      const done = () => { snapping = false; };
+      window.addEventListener("scroll", function once() {
+        if (window.pageYOffset <= 0) {
+          window.removeEventListener("scroll", once);
+          setTimeout(done, 50);
+        }
+      }, { passive: true });
+      setTimeout(done, 600);
+    } else if (y <= 0 && force) {
+      /* 无文档滚动也要推一把：读取高度强制重排，促使内核归位 visual 偏移 */
+      void document.body.offsetHeight;
+    }
+  }
+  function panned() {
+    return (vv ? vv.offsetTop : 0) > 2 ||
+      window.pageYOffset > 0 || document.documentElement.scrollTop > 0;
+  }
+  if (vv) {
+    vv.addEventListener("scroll", () => {
+      /* 浏览器正在为聚焦输入框对齐（合理 pan）时不干预 */
+      if (panned()) snapBack(false);
+    });
   }
   let snapRaf = 0;
   window.addEventListener("scroll", () => {
-    if (document.getElementById("modal-mask")?.hidden || snapping) return;
+    if (document.getElementById("modal-mask")?.hidden) return;
     if (snapRaf) return;
     snapRaf = requestAnimationFrame(() => {
       snapRaf = 0;
-      snapBack();
+      snapBack(false);
     });
   }, { passive: true });
+  /* 巡检兜底：抓所有无信号场景（合成器 pan / 键盘收起未失焦 / 内核不派发事件） */
+  setInterval(() => {
+    const mask = document.getElementById("modal-mask");
+    if (!mask || mask.hidden) return;
+    if (panned()) snapBack(true);
+  }, 800);
   /* 平推内核（键盘不改变任何视口尺寸）兜底：聚焦弹层输入框时，
      若短暂等待后仍无键盘迹象，按保守键盘高度 300px 压缩弹层并居中聚焦框 */
   let kbTimer = null;
