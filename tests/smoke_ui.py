@@ -137,19 +137,22 @@ try:
               page.input_value("#rt-host"))
         page.fill("#rt-service", "127.0.0.1:8300")
         page.fill("#rt-note", "DSM 面板")
-        check("HTTP 协议默认隐藏自签勾选", page.locator("#rt-notls-row").is_hidden())
+        check("HTTP 协议自签勾选禁用带说明", page.locator("#rt-notls-row").is_visible()
+              and page.is_disabled("#rt-notls")
+              and "仅 HTTPS 服务可用" in page.inner_text("#rt-notls-hint"))
         page.click("#rt-type .select-btn")
         page.wait_for_selector('#rt-type .suggest-item[data-val="https"]', state="visible", timeout=4000)
         check("协议下拉主题化渲染", "HTTPS" in page.inner_text("#rt-type .select-pop"))
         page.click('#rt-type .suggest-item[data-val="https"]')
-        check("HTTPS 亮出自签勾选", page.locator("#rt-notls-row").is_visible())
+        check("HTTPS 亮出自签勾选可用", page.locator("#rt-notls").is_enabled()
+              and "自签证书" in page.inner_text("#rt-notls-hint"))
         page.click("#rt-type .select-btn")
         page.click('#rt-type .suggest-item[data-val="http"]')
-        check("HTTP 收起自签勾选", page.locator("#rt-notls-row").is_hidden())
+        check("HTTP 收起自签勾选禁用", page.locator("#rt-notls").is_disabled())
         page.click("#modal-ok")
         page.wait_for_selector("text=nas.example.com", timeout=8000)
         check("路由卡渲染", True)
-        check("备注展示在卡片", "DSM 面板" in page.inner_text(".route-card .meta"))
+        check("备注展示在卡片", "DSM 面板" in page.inner_text(".route-card .route-note"))
         try:
             page.wait_for_selector(".route-svc .proto", timeout=4000)
         except Exception:
@@ -160,14 +163,18 @@ try:
             raise
         check("协议徽章渲染", page.inner_text(".route-svc .proto") == "HTTP"
               and "127.0.0.1:8300" in page.inner_text(".svc-chip"))
-        check("暂停胶囊初始态", page.inner_text("[data-rpause]").strip() == "已启用")
+        check("日期并入路由行", "添加于" in page.inner_text(".route-card .route-date"))
+        check("启停开关初始态", page.get_attribute("[data-rpause]", "aria-pressed") == "true"
+              and page.inner_text(".route-card .state-word").strip() == "已启用"
+              and "switch-btn on" in (page.get_attribute("[data-rpause]", "class") or ""))
         page.click("[data-rpause]")
         page.wait_for_selector(".route-card.paused", timeout=8000)
-        check("暂停胶囊生效", page.inner_text("[data-rpause]").strip() == "已暂停"
-              and "已暂停（DNS 与配置保留" in page.inner_text(".route-card .meta"))
+        check("启停开关生效", page.inner_text(".route-card .state-word").strip() == "已暂停"
+              and page.get_attribute("[data-rpause]", "aria-pressed") == "false"
+              and "已暂停（DNS 与配置保留" not in page.inner_text(".route-card"))
         page.click("[data-rpause]")
         page.wait_for_selector(".route-card:not(.paused)", timeout=8000)
-        check("恢复路由生效", page.inner_text("[data-rpause]").strip() == "已启用")
+        check("恢复路由生效", page.inner_text(".route-card .state-word").strip() == "已启用")
         page.click("[data-redit]")
         page.wait_for_selector("#rt-host", timeout=8000)
         check("编辑弹窗预填", page.input_value("#rt-host") == "nas.example.com"
