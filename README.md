@@ -1,5 +1,7 @@
 # Specus
 
+![Specus](docs/banner-1280x640.png)
+
 Specus（拉丁语「隧道、暗渠」，古罗马引水渠用词）是一个自部署的 Cloudflare Tunnel 图形管理器：在网页上管理隧道、连接器与路由，不必再手敲 cloudflared 命令行。
 
 本项目在开发过程中使用了 AI 辅助。

@@ -281,7 +281,8 @@ class FakeTransport:
         if method == "POST" and path.endswith("/cfd_tunnel"):
             tunnel = {
                 "id": self._next_id(), "name": payload.get("name", ""),
-                "status": "inactive", "created_at": "2026-12-01T00:00:00Z",
+                # 演示/测试场景模拟已连接边缘（真实环境连接器上线后即为 healthy）
+                "status": "healthy", "created_at": "2026-12-01T00:00:00Z",
                 "account_id": path.split("/")[2],
             }
             self.state["tunnels"].append(tunnel)

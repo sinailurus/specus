@@ -330,7 +330,7 @@ function renderTunnels(connector) {
       ? `<span class="badge ok">运行中</span>`
       : `<span class="badge off">已停止</span>`;
     const cfBadge = t.status === "healthy"
-      ? `<span class="badge ok">CF 健康_conn</span>`
+      ? `<span class="badge ok">CF 健康</span>`
       : `<span class="badge">CF ${esc(t.status || "unknown")}</span>`;
     const mainBtn = running
       ? `<button class="btn small" data-stop="${esc(t.id)}">停止</button>`
@@ -1181,3 +1181,33 @@ document.addEventListener("DOMContentLoaded", () => {
 
   api("/api/me").then(me => { if (me.logged_in) enterApp(); }).catch(() => {});
 });
+
+/* 手机软键盘弹出时把表单弹层压回可视区（visualViewport 高度收缩时限制弹层高度，
+   并让聚焦输入框滚回视野），键盘收起后恢复。暴露 __fitModal 供无头验证。 */
+(function () {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  function fitModal() {
+    const mask = document.getElementById("modal-mask");
+    if (!mask || mask.hidden) return;
+    const box = mask.querySelector(".modal");
+    if (!box) return;
+    const kbHeight = window.innerHeight - vv.height;
+    const keyboard = kbHeight > 120;
+    if (keyboard) {
+      /* sheet 贴底基准从屏幕底上移到键盘上沿，弹层限高在可视区内滚动 */
+      mask.style.paddingBottom = Math.round(kbHeight) + "px";
+      box.style.maxHeight = Math.max(240, Math.round(vv.height) - 16) + "px";
+      const active = document.activeElement;
+      if (active && box.contains(active) && active.scrollIntoView) {
+        active.scrollIntoView({ block: "center" });
+      }
+    } else {
+      mask.style.paddingBottom = "";
+      box.style.maxHeight = "";
+    }
+  }
+  vv.addEventListener("resize", fitModal);
+  vv.addEventListener("scroll", fitModal);
+  window.__fitModal = fitModal;
+})();
