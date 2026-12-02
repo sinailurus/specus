@@ -96,10 +96,17 @@ def main():
         check("弱密码 400", code == 400)
 
         old_cookie = c.cookie
+        # 改密前落一份凭据密文：改密后必须仍可解（secret.key 绝不能被动）
+        sys.path.insert(0, ROOT)
+        os.environ["DATA_DIR"] = data_dir
+        from app import secrets as creds_mod
+        enc_before = creds_mod.encrypt("cf-token-under-test")
         code, _ = c.req("PUT", "/api/auth-password", {"password": "brand-new-pw-9"})
         check("改密成功", code == 200)
         check("旧会话已失效", old_cookie != c.cookie)
-        # 旧 Cookie 手动回放验证签名密钥已轮换
+        check("改密后旧凭据密文可解", creds_mod.decrypt(enc_before) == "cf-token-under-test")
+        check("改密后新加解密正常", creds_mod.decrypt(creds_mod.encrypt("x")) == "x")
+        # 旧 Cookie 手动回放验证纪元已递增
         r = urllib.request.Request(base + "/api/tunnels", headers={"Cookie": old_cookie})
         try:
             urllib.request.urlopen(r, timeout=10)

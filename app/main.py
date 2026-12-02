@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "1.1.0-beta.1"
+APP_VERSION = "1.1.0-beta.2"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -143,16 +143,17 @@ def auth_password_get(request: Request):
 
 @app.put("/api/auth-password")
 def auth_password_put(request: Request, body: dict):
-    """面板内修改登录密码：哈希落库并轮换签名密钥。
+    """面板内修改登录密码：哈希落库并递增会话纪元。
 
-    轮换后所有旧会话失效；响应用新密钥给当前设备签发新 Cookie，无缝续登。
+    纪元 +1 后所有旧令牌验签失效；响应用新纪元给当前设备签发新 Cookie，无缝续登。
+    注意：不得轮换 secret.key——凭据加密与其同源，轮换会导致已存凭据永久解不开。
     """
     require_auth(request)
     pw = body.get("password")
     if not isinstance(pw, str) or not 6 <= len(pw) <= 128:
         raise HTTPException(status_code=400, detail="密码长度需在 6 到 128 位之间")
     auth.set_password_hash(pw)
-    auth.rotate_session_secret()
+    auth.bump_session_epoch()
     resp = JSONResponse({"ok": True})
     _session_cookie(resp)
     return resp

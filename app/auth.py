@@ -23,6 +23,7 @@ AUTH_PASSWORD = os.environ.get("AUTH_PASSWORD", "").strip()
 
 # 面板内设置的密码存 settings 表（加盐哈希），与 env 初始密码互不写回
 PASSWORD_HASH_KEY = "auth_password_hash"
+SESSION_EPOCH_KEY = "session_epoch"
 PBKDF2_ITERATIONS = 200_000
 
 
@@ -87,22 +88,42 @@ def _sign(payload: str) -> str:
     return hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()
 
 
+def _session_epoch() -> int:
+    """会话纪元：改密时 +1，旧令牌全部失效；不动 secret.key（凭据加密同源依赖）。"""
+    from .db import db, get_setting
+    with db() as conn:
+        v = get_setting(conn, SESSION_EPOCH_KEY, "0")
+    try:
+        return int(v)
+    except ValueError:
+        return 0
+
+
+def bump_session_epoch() -> None:
+    from .db import db, get_setting, set_setting
+    with db() as conn:
+        set_setting(conn, SESSION_EPOCH_KEY, str(int(get_setting(conn, SESSION_EPOCH_KEY, "0")) + 1))
+
+
 def make_token() -> str:
-    """生成 {过期时间戳.签名} 格式的会话令牌。"""
+    """生成 {过期时间戳.会话纪元.签名} 格式的会话令牌。"""
     exp = int(time.time()) + SESSION_DAYS * 86400
-    payload = str(exp)
+    payload = f"{exp}.{_session_epoch()}"
     return f"{payload}.{_sign(payload)}"
 
 
 def verify_token(token: str | None) -> bool:
-    if not token or "." not in token:
+    if not token or token.count(".") < 2:
         return False
     payload, sig = token.rsplit(".", 1)
-    if not payload.isdigit():
+    exp, _, epoch = payload.partition(".")
+    if not (exp.isdigit() and epoch.isdigit()):
         return False
     if not hmac.compare_digest(sig, _sign(payload)):
         return False
-    return int(payload) > int(time.time())
+    if int(epoch) != _session_epoch():
+        return False  # 改密前的旧纪元令牌，一律拒绝
+    return int(exp) > int(time.time())
 
 
 def check_password(password: str) -> bool:
@@ -119,11 +140,3 @@ def check_password(password: str) -> bool:
     return hmac.compare_digest(
         password.encode(), (AUTH_PASSWORD or "").encode()
     )
-
-
-def rotate_session_secret() -> None:
-    """轮换签名密钥：使所有已签发会话失效（改密后调用）。"""
-    try:
-        os.remove(SECRET_FILE)
-    except FileNotFoundError:
-        pass

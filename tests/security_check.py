@@ -168,7 +168,8 @@ def main():
         check("登录成功", code == 200)
         check("Cookie HttpOnly", "httponly" in sc.lower(), sc)
         check("Cookie SameSite", "samesite=lax" in sc.lower(), sc)
-        check("Cookie 带签名", c.cookie.count(".") == 1 and len(c.cookie) > 60)
+        # 令牌格式 {过期时间戳.会话纪元.签名}：三段、签名段 64 位 hex
+        check("Cookie 带签名", c.cookie.count(".") == 2 and len(c.cookie) > 60)
 
         # 篡改 Cookie 签名：业务接口必须 401；me 是公开登录态探测端点，篡改后应看不到登录态
         bad = C()
