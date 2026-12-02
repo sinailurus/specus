@@ -19,7 +19,7 @@
     <p class="login-welcome" id="login-welcome" hidden></p>
     <div class="form-row">
       <label for="login-password">访问密码</label>
-      <input id="login-password" type="password" autocomplete="current-password" placeholder="部署时设置的 AUTH_PASSWORD">
+      <input id="login-password" type="password" autocomplete="current-password" placeholder="输入访问密码">
     </div>
     <button id="login-btn" class="btn primary" type="submit">进入控制台</button>
     <p id="login-error" class="login-error" hidden></p>
@@ -187,23 +187,20 @@
             <h3>登录密码</h3>
             <p class="hint">当前密码来源：<strong id="pw-source">读取中…</strong></p>
             <p class="hint warn" id="pw-reset-warn" hidden>重置开关（AUTH_PASSWORD_RESET）仍处于开启状态：重启后会再次清除面板内设置的密码。恢复登录后请先移除该环境变量或 ini 开关并重启，再设置新密码。</p>
-            <div class="login-2col">
-              <div class="form-row">
-                <label for="pw-new">新密码（6 至 128 位）</label>
+            <div class="form-row">
+              <label for="pw-new">新密码（6 至 128 位）</label>
+              <div class="pw-input-row">
                 <input id="pw-new" type="password" maxlength="128" placeholder="输入新密码或点击生成" autocomplete="new-password">
-                <p class="hint" id="pw-strength" hidden></p>
+                <label class="pw-show" for="pw-show"><input type="checkbox" id="pw-show">显示明文</label>
               </div>
-              <div class="form-row">
-                <label>&nbsp;</label>
-                <label class="check-row" for="pw-show"><input type="checkbox" id="pw-show"> 显示明文</label>
-              </div>
+              <p class="hint" id="pw-strength" hidden></p>
             </div>
             <div class="ops" style="margin-top:10px;gap:8px">
               <button id="pw-generate" class="btn small" type="button">生成随机密码</button>
               <button id="pw-save" class="btn primary small" type="button">保存新密码</button>
-              <button type="button" class="doc-link" id="link-pw-help">忘记密码怎么办？</button>
             </div>
-            <p class="hint">保存后所有已登录设备将被登出（当前设备自动续登），新密码仅保存在本机数据目录。</p>
+            <p class="hint">保存后所有已登录设备（包括当前设备）将退出登录，请使用新密码重新登录。
+            <button type="button" class="doc-link" id="link-pw-help">忘记密码怎么办？</button></p>
             <p id="pw-msg" class="hint" hidden></p>
           </div>
           <div class="panel" id="sett-connector">
