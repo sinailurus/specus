@@ -407,15 +407,22 @@ async function loadRoutes() {
     <div class="card route-card${r.paused ? " paused" : ""}">
       <div class="grow">
         <div class="name">${esc(r.hostname)}</div>
-        <div class="route-svc"><span class="svc-arrow">→</span>
-          <span class="svc-chip mono"><span class="proto ${https ? "https" : "http"}">${https ? "HTTPS" : "HTTP"}</span>${esc(addr)}</span>
+        ${r.note ? `<div class="route-note">${esc(r.note)}</div>` : ""}
+        <div class="route-svc"><span class="svc-lead"><span class="svc-arrow">→</span>
+          <span class="svc-chip mono"><span class="proto ${https ? "https" : "http"}">${https ? "HTTPS" : "HTTP"}</span>${esc(addr)}</span></span>
+          ${r.no_tls_verify ? `<span class="route-tag">忽略上游自签证书校验</span>` : ""}
+          <span class="route-date">添加于 ${(r.created_at || "").slice(0, 10)}</span>
         </div>
-        <div class="meta">${r.paused ? "已暂停（DNS 与配置保留，可随时恢复） · " : ""}${r.note ? esc(r.note) + " · " : ""}${r.no_tls_verify ? "忽略上游自签证书校验 · " : ""}添加于 ${(r.created_at || "").slice(0, 10)}</div>
       </div>
-      <div class="ops">
-        <button class="pill-toggle small${r.paused ? "" : " on"}" data-rpause="${r.id}" aria-pressed="${r.paused ? "false" : "true"}">${r.paused ? "已暂停" : "已启用"}</button>
-        <button class="btn small" data-redit="${r.id}">编辑</button>
-        <button class="btn small danger-btn" data-rdel="${r.id}">删除</button>
+      <div class="ops ops-col">
+        <div class="toggle-row">
+          <span class="state-word${r.paused ? "" : " on"}">${r.paused ? "已暂停" : "已启用"}</span>
+          <button class="switch-btn${r.paused ? "" : " on"}" data-rpause="${r.id}" aria-pressed="${r.paused ? "false" : "true"}" title="暂停后 DNS 与配置保留，可随时恢复" aria-label="${r.paused ? "恢复路由" : "暂停路由"}"></button>
+        </div>
+        <div class="ops-btns">
+          <button class="btn small" data-redit="${r.id}">编辑</button>
+          <button class="btn small danger-btn" data-rdel="${r.id}">删除</button>
+        </div>
       </div>
     </div>`;
   }).join("")
@@ -465,10 +472,11 @@ async function openRouteModal(edit) {
       <label for="rt-note">备注（可选，仅本机记录用，≤60 字）</label>
       <input id="rt-note" type="text" maxlength="60" placeholder="如：群晖 DSM / 相册服务">
     </div>
-    <div class="form-row check-row" id="rt-notls-row" hidden>
+    <div class="form-row check-row" id="rt-notls-row">
       <input id="rt-notls" type="checkbox">
-      <label for="rt-notls">忽略上游自签证书校验（内网服务用自签证书时必须勾选，否则无法连通）</label>
+      <label for="rt-notls">忽略上游自签证书校验</label>
     </div>
+    <p class="hint" id="rt-notls-hint" style="margin-top:-6px"></p>
     <p class="hint">访客到 Cloudflare 的一段始终是 HTTPS（自动配证书），此处协议仅指 NAS 内部最后一跳。保存时自动匹配 DNS Zone 并写入 CNAME 记录${isEdit ? "；改动公网域名会同步更新解析记录" : ""}。连接器运行中会自动热重启使变更生效（约几秒）。</p>`,
     async () => {
       let svc = $("#rt-service").value.trim();
@@ -490,14 +498,25 @@ async function openRouteModal(edit) {
       { val: "https", label: "HTTPS · 服务本身开启了 TLS" },
     ],
     value: isEdit && /^https:\/\//i.test(edit.service) ? "https" : "http",
-    onChange: v => { $("#rt-notls-row").hidden = v !== "https"; },
+    onChange: syncNotls,
   });
-  $("#rt-notls-row").hidden = rtSel.get() !== "https";
+  function syncNotls(v) {
+    const https = v === "https";
+    const cb = $("#rt-notls");
+    cb.disabled = !https;
+    $("#rt-notls-hint").textContent = https
+      ? "内网服务用自签证书时必须勾选，否则无法连通。"
+      : "仅 HTTPS 服务可用：当前协议为 HTTP，本身不涉及证书校验。";
+    if (!https) cb.checked = false;
+  }
   if (isEdit) {
     $("#rt-host").value = edit.hostname;
     $("#rt-service").value = edit.service.replace(/^https?:\/\//i, "");
-    $("#rt-notls").checked = !!edit.no_tls_verify;
     $("#rt-note").value = edit.note || "";
+  }
+  syncNotls(rtSel.get());
+  if (isEdit && rtSel.get() === "https") {
+    $("#rt-notls").checked = !!edit.no_tls_verify;
   }
   // 账号内已绑定域名提示（真机反馈：避免记错域名）。
   // 弃用原生 datalist（移动端全屏白板、不可样式化），自建主题建议下拉：
