@@ -582,7 +582,8 @@ input[type="checkbox"]:checked::after {
 }
 .doc-toggle svg { width: 11px; height: 11px; flex: none; transition: transform .18s ease; }
 .doc-toggle.open svg { transform: rotate(180deg); }
-.doc-toggle.open { color: var(--text-soft); }
+/* 折叠标题恒定行动橙（2026-12-02 方案一定稿）：展开态不变灰——
+   开关需持续可点（收起动作），状态由箭头转向+内容显隐表达，颜色不变保证可见性 */
 .doc-body { display: none; }
 .doc-body.open { display: block; }
 .doc-card {
@@ -591,6 +592,31 @@ input[type="checkbox"]:checked::after {
   font-size: 11px; color: var(--text-soft); line-height: 1.8;
 }
 .doc-card b { color: var(--text-soft); font-weight: 600; }
+
+/* ---- 关于块（2026-12-02 iOS 式定稿小样）：标识行 + 链接组 + 注脚 ----
+   能点的进链接组（一行一条右 chevron），规格说明沉注脚灰字；
+   不拆 label/value 行、不加分组标题（第一版参数表式被否：臃肿刻意） */
+.about-id { font-size: 14px; color: var(--text); margin: 2px 0 0; }
+.about-links {
+  margin-top: 12px;
+  background: rgba(10, 16, 28, .35);
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.about-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 11px 13px;
+  font-size: 13px; color: var(--text); text-decoration: none;
+}
+.about-row + .about-row { border-top: 1px solid rgba(255, 255, 255, .07); }
+.about-row .chev { color: var(--text-dim, #768093); display: flex; align-items: center; }
+.about-row .chev svg { width: 12px; height: 12px; }
+.about-foot {
+  margin-top: 12px; padding: 0 2px;
+  font-size: 11px; color: var(--text-dim, #768093); line-height: 1.9;
+}
+.about-foot a { color: var(--accent); text-decoration: none; }
 
 @media (max-width: 820px) {
   .app { flex-direction: column; }
