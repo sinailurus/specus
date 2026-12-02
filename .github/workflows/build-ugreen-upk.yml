@@ -28,7 +28,7 @@ jobs:
         run: |
           APP_VERSION="${{ env.APP_VERSION }}"
           test "$(awk '/^version:/ { print $2 }' ugreen/specus-app/project.yaml)" = "${APP_VERSION}"
-          grep -Fq 'image: ghcr.io/sinailurus/specus:${APP_VERSION}' ugreen/specus-app/rootfs_common/docker-compose.yaml
+          grep -Fq "image: docker.io/sinailurus/specus:${APP_VERSION}" ugreen/specus-app/rootfs_common/docker-compose.yaml
           python3 - <<'EOF'
           import re, yaml
           proj = yaml.safe_load(open("ugreen/specus-app/project.yaml"))
@@ -51,14 +51,14 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: ghcr.io/sinailurus/specus:${APP_VERSION}
+          tags: docker.io/sinailurus/specus:${APP_VERSION}
         env:
           APP_VERSION: ${{ env.APP_VERSION }}
 
       - name: Export image tar
         run: |
           docker save -o ugreen/specus-app/rootfs_amd64/images/specus-${APP_VERSION}-amd64.tar \
-            ghcr.io/sinailurus/specus:${APP_VERSION}
+            docker.io/sinailurus/specus:${APP_VERSION}
           ls -lh ugreen/specus-app/rootfs_amd64/images/
 
       - name: Install verified ugcli
