@@ -961,9 +961,11 @@ function initPasswordUI() {
     $("#pw-new").value = generatePassword();
     $("#pw-new").dispatchEvent(new Event("input"));
   });
-  $("#pw-show").addEventListener("change", () => {
-    $("#pw-new").type = $("#pw-show").checked ? "text" : "password";
+  $("#pw-show-toggle").addEventListener("change", () => {
+    $("#pw-new").type = $("#pw-show-toggle").checked ? "text" : "password";
   });
+  $("#link-proto-guide").addEventListener("click", () => switchView("proto-help"));
+  $("#btn-proto-back").addEventListener("click", () => switchView("settings"));
   $("#pw-new").addEventListener("input", () => {
     const st = $("#pw-strength"), pw = $("#pw-new").value;
     if (!pw) { st.hidden = true; return; }
@@ -975,6 +977,23 @@ function initPasswordUI() {
   $("#pw-save").addEventListener("click", savePassword);
   $("#link-pw-help").addEventListener("click", () => switchView("pw-help"));
   $("#btn-pw-back").addEventListener("click", () => switchView("settings"));
+}
+
+/* ---- 传输协议介绍帮助页（按需拉取一次） ---- */
+let protoGuideLoaded = false;
+
+async function loadProtoGuide() {
+  const box = $("#proto-help-content");
+  if (protoGuideLoaded) return;
+  box.textContent = "加载中…";
+  try {
+    const res = await fetch("/help/protocol", { cache: "no-cache" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    box.innerHTML = await res.text();
+    protoGuideLoaded = true;
+  } catch (e) {
+    box.innerHTML = `<p class="hint">加载失败：${esc(e.message)}</p>`;
+  }
 }
 
 async function loadAppearanceUI() {
@@ -1041,12 +1060,14 @@ function switchView(name, arg) {
   $all(".nav-btn").forEach(b => b.classList.toggle("active",
     b.dataset.view === name
     || (name === "cred-help" && b.dataset.view === "credentials")
-    || (name === "pw-help" && b.dataset.view === "settings")));
+    || (name === "pw-help" && b.dataset.view === "settings")
+    || (name === "proto-help" && b.dataset.view === "settings")));
   $all(".panel-view").forEach(v => { v.hidden = v.id !== "view-" + name; });
   if (name === "tunnels") loadTunnels();
   if (name === "credentials") renderCredentials();
   if (name === "cred-help") loadCredGuide();
   if (name === "pw-help") loadPwHelp();
+  if (name === "proto-help") loadProtoGuide();
   if (name === "routes") { if (arg) state.currentTunnel = arg; loadRoutes(); }
   if (name === "logs") startLogPolling();
   if (name === "settings") { stopLogPolling(); loadSettings(); refreshRollback(); loadAppearanceUI(); loadPasswordUI(); }

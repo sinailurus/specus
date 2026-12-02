@@ -1,0 +1,28 @@
+<h1>传输协议怎么选：QUIC 与 HTTP/2</h1>
+<p>cloudflared 与 Cloudflare 全球网络的连接为出站连接，固定使用 7844 端口。两种协议的区别在底层承载：QUIC 基于 UDP，HTTP/2 基于 TCP。（来源：Cloudflare 官方文档《Tunnel with firewall》）</p>
+
+<h2>QUIC</h2>
+<ul>
+<li>基于 UDP 出站（端口 7844）</li>
+<li>QUIC 解决了 TCP 的队头阻塞问题，在丢包较多的网络中性能可能更好（来源：Cloudflare 官方文档《HTTP/3 (with QUIC)》）</li>
+<li>连接默认采用抗量子密钥交换；HTTP/2 协议不支持抗量子密钥交换（来源：Cloudflare 官方文档《Tunnel run parameters》）</li>
+<li>cloudflared 官方默认值 <code>auto</code> = 优先使用 QUIC，UDP 连接无法建立时自动回退 HTTP/2（来源：《Tunnel run parameters》protocol 参数）</li>
+</ul>
+
+<h2>HTTP/2</h2>
+<ul>
+<li>基于 TCP 出站（端口 7844）</li>
+<li>是 cloudflared 在 QUIC 连接无法建立时的官方回退协议（来源：《Tunnel run parameters》）</li>
+<li>不支持抗量子密钥交换（来源：《Tunnel run parameters》）</li>
+</ul>
+
+<h2>Specus 的默认值</h2>
+<p>Specus 默认选择 HTTP/2，可在本页随时切换。切换协议后重启隧道生效。</p>
+
+<h2>如何判断当前网络适合哪种协议</h2>
+<p>查看「日志」页，出现以下 cloudflared 官方日志时，说明 UDP 出站无法建立 QUIC 连接，建议显式选择 HTTP/2：</p>
+<ul>
+<li><code>failed to dial to edge with quic: timeout</code></li>
+<li><code>Switching to fallback protocol http2</code></li>
+</ul>
+<p>（来源：cloudflared 运行日志提示语与 Cloudflare 官方故障排查文档）</p>

@@ -77,6 +77,14 @@
       </div>
     </section>
 
+    <!-- 传输协议介绍视图（内容经 /help/protocol 拉取，源文件 static/docs/protocol-guide.zh.html） -->
+    <section id="view-proto-help" class="panel-view" hidden>
+      <div class="panel">
+        <button type="button" class="btn small" id="btn-proto-back">返回设置页</button>
+        <div id="proto-help-content" class="doc-content"></div>
+      </div>
+    </section>
+
     <section id="view-routes" class="panel-view" hidden>
       <h2>路由</h2>
       <div class="panel route-tools">
@@ -191,7 +199,7 @@
               <label for="pw-new">新密码（6 至 128 位）</label>
               <div class="pw-input-row">
                 <input id="pw-new" type="password" maxlength="128" placeholder="输入新密码或点击生成" autocomplete="new-password">
-                <label class="pw-show" for="pw-show"><input type="checkbox" id="pw-show">显示明文</label>
+                <label class="pw-show" for="pw-show-toggle"><input type="checkbox" id="pw-show-toggle">显示明文</label>
               </div>
               <p class="hint" id="pw-strength" hidden></p>
             </div>
@@ -206,7 +214,7 @@
           <div class="panel" id="sett-connector">
             <h3>连接器选项</h3>
             <div class="form-row">
-              <label>传输协议（QUIC 在部分网络受限，默认 HTTP/2）</label>
+              <label>传输协议 <button type="button" class="doc-link" id="link-proto-guide">看介绍</button></label>
               <div id="set-protocol"></div>
             </div>
             <div class="form-row">
