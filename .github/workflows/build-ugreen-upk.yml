@@ -28,7 +28,7 @@ jobs:
         run: |
           APP_VERSION="${{ env.APP_VERSION }}"
           test "$(awk '/^version:/ { print $2 }' ugreen/specus-app/project.yaml)" = "${APP_VERSION}"
-          grep -Fq "image: ghcr.io/sinailurus/specus:${APP_VERSION}" ugreen/specus-app/rootfs_common/docker-compose.yaml
+          grep -Fq 'image: ghcr.io/sinailurus/specus:${APP_VERSION}' ugreen/specus-app/rootfs_common/docker-compose.yaml
           python3 - <<'EOF'
           import re, yaml
           proj = yaml.safe_load(open("ugreen/specus-app/project.yaml"))
