@@ -47,6 +47,10 @@ password =
 
 # 端口：留空 = 8320。若被其他程序占用，会自动顺延到 8321 并在窗口提示。
 port =
+
+# 忘记面板密码时：加一行 reset_password = 1 重启，清除面板内设置的密码，
+# 回退用上面的 password 登录；恢复后记得删掉这一行再重启（详见使用说明）
+reset_password =
 """
 
 
@@ -59,7 +63,7 @@ def ensure_ini() -> Path:
 
 def read_ini() -> dict:
     """解析 specus.ini，字段缺失/损坏时一律回退默认，避免配置文件问题导致启动失败。"""
-    out = {"data_dir": "", "password": "", "port": ""}
+    out = {"data_dir": "", "password": "", "port": "", "reset_password": ""}
     try:
         cp = configparser.ConfigParser()
         cp.read(INI_PATH, encoding="utf-8")
@@ -85,7 +89,8 @@ def resolve_settings(cfg: dict, args: argparse.Namespace) -> dict:
     data_dir = args.data_dir or cfg["data_dir"] or os.environ.get("DATA_DIR", "")
     password = args.password or cfg["password"] or os.environ.get("AUTH_PASSWORD", "")
     port = args.port or _to_int(cfg["port"]) or DEFAULT_PORT
-    return {"data_dir": data_dir, "password": password, "port": port}
+    reset = (cfg.get("reset_password") or "").strip().lower() in ("1", "true", "yes")
+    return {"data_dir": data_dir, "password": password, "port": port, "reset": reset}
 
 
 def _to_int(v: str) -> int:
@@ -176,6 +181,8 @@ def main() -> None:
     # 关键：db/auth/cloudflared 模块在 import 时读取环境变量，必须先设定再导入
     os.environ["DATA_DIR"] = s["data_dir"] or str(BASE_DIR / "data")
     os.environ["AUTH_PASSWORD"] = s["password"]
+    if s["reset"]:
+        os.environ["AUTH_PASSWORD_RESET"] = "1"
     cf_path = resolve_cloudflared()
     os.environ["CLOUDFLARED_BIN"] = cf_path
     if not Path(cf_path).exists() and cf_path != "cloudflared":

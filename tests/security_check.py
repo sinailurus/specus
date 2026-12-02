@@ -14,7 +14,7 @@ import urllib.error
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT = 8330
+PORT = int(os.environ.get("SPECUS_TEST_PORT", "8330"))
 BASE = f"http://127.0.0.1:{PORT}"
 DATA_DIR = tempfile.mkdtemp(prefix="specus_sec_")
 

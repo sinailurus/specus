@@ -874,6 +874,103 @@ function initLoginAppearanceUI() {
   });
 }
 
+/* ---- 登录密码卡片（生成 / 自定义 / 忘记密码帮助） ---- */
+let pwHelpLoaded = false;
+
+async function loadPwHelp() {
+  const box = $("#pw-help-content");
+  if (pwHelpLoaded) return;
+  box.textContent = "加载中…";
+  try {
+    const res = await fetch("/help/password-reset", { cache: "no-cache" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    box.innerHTML = await res.text();
+    pwHelpLoaded = true;
+  } catch (e) {
+    box.innerHTML = `<p class="hint">加载失败：${esc(e.message)}</p>`;
+  }
+}
+
+function pwStrengthLabel(pw) {
+  /* 非阻断式强度提示：只给建议，不强拦 */
+  const classes = /[a-z]/.test(pw) + /[A-Z]/.test(pw) + /\d/.test(pw) + /[^a-zA-Z0-9]/.test(pw);
+  if (pw.length >= 12 && classes >= 3) return ["强", "var(--ok)"];
+  if (pw.length >= 8 && classes >= 2) return ["中", "var(--warn, #c8a24a)"];
+  return ["弱：建议 12 位以上，混合大小写、数字与符号", "var(--danger)"];
+}
+
+function generatePassword() {
+  /* 系统密码学随机源；四类字符各至少一个，避免外观歧义字符 */
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ", lower = "abcdefghijkmnpqrstuvwxyz";
+  const digits = "23456789", symbols = "!@#$%^&*-_=+";
+  const all = upper + lower + digits + symbols;
+  const buf = new Uint32Array(48);
+  crypto.getRandomValues(buf);
+  let idx = 0;
+  const pick = set => set[buf[idx++ % buf.length] % set.length];
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  for (let i = 4; i < 20; i++) chars.push(pick(all));
+  /* Fisher-Yates 打乱（同一随机源），避免类字符位置固定 */
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = buf[idx++ % buf.length] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
+
+async function loadPasswordUI() {
+  try {
+    const d = await api("/api/auth-password");
+    const src = { custom: "面板设置（本机数据目录）", env: "环境变量 / 配置文件初始值", none: "未启用（仅限本机自用）" };
+    $("#pw-source").textContent = src[d.source] || d.source;
+    $("#pw-reset-warn").hidden = !d.reset_pending;
+  } catch (e) {
+    $("#pw-source").textContent = "读取失败";
+  }
+}
+
+async function savePassword() {
+  const pw = $("#pw-new").value;
+  if (!pw || pw.length < 6) { appAlert("密码长度需在 6 到 128 位之间"); return; }
+  const msg = $("#pw-msg");
+  openConfirm("修改登录密码",
+    "保存后所有已登录设备将被登出，包括当前设备（当前设备自动续登）。确定修改？",
+    async () => {
+      try {
+        await api("/api/auth-password", { method: "PUT", body: JSON.stringify({ password: pw }) });
+        $("#pw-new").value = "";
+        $("#pw-strength").hidden = true;
+        msg.textContent = "已保存：新密码即时生效，请牢记。";
+        msg.hidden = false;
+        loadPasswordUI();
+      } catch (e) {
+        msg.textContent = "保存失败：" + (e.message || "请求失败");
+        msg.hidden = false;
+      }
+    });
+}
+
+function initPasswordUI() {
+  $("#pw-generate").addEventListener("click", () => {
+    $("#pw-new").value = generatePassword();
+    $("#pw-new").dispatchEvent(new Event("input"));
+  });
+  $("#pw-show").addEventListener("change", () => {
+    $("#pw-new").type = $("#pw-show").checked ? "text" : "password";
+  });
+  $("#pw-new").addEventListener("input", () => {
+    const st = $("#pw-strength"), pw = $("#pw-new").value;
+    if (!pw) { st.hidden = true; return; }
+    const [label, color] = pwStrengthLabel(pw);
+    st.textContent = "强度：" + label;
+    st.style.color = color;
+    st.hidden = false;
+  });
+  $("#pw-save").addEventListener("click", savePassword);
+  $("#link-pw-help").addEventListener("click", () => switchView("pw-help"));
+  $("#btn-pw-back").addEventListener("click", () => switchView("settings"));
+}
+
 async function loadAppearanceUI() {
   /* 主应用外观（登录后）：拉取 → 应用主题与背景 → 刷新面板选中态 */
   try {
@@ -934,16 +1031,19 @@ function initSettingsNav() {
 
 
 function switchView(name, arg) {
-  // 教程帮助视图归属凭据页高亮（仿 SubDeck 帮助视图归属设置页）
+  // 帮助视图归属高亮：教程→凭据页，忘记密码→设置页（仿 SubDeck 帮助视图归属）
   $all(".nav-btn").forEach(b => b.classList.toggle("active",
-    b.dataset.view === name || (name === "cred-help" && b.dataset.view === "credentials")));
+    b.dataset.view === name
+    || (name === "cred-help" && b.dataset.view === "credentials")
+    || (name === "pw-help" && b.dataset.view === "settings")));
   $all(".panel-view").forEach(v => { v.hidden = v.id !== "view-" + name; });
   if (name === "tunnels") loadTunnels();
   if (name === "credentials") renderCredentials();
   if (name === "cred-help") loadCredGuide();
+  if (name === "pw-help") loadPwHelp();
   if (name === "routes") { if (arg) state.currentTunnel = arg; loadRoutes(); }
   if (name === "logs") startLogPolling();
-  if (name === "settings") { stopLogPolling(); loadSettings(); refreshRollback(); loadAppearanceUI(); }
+  if (name === "settings") { stopLogPolling(); loadSettings(); refreshRollback(); loadAppearanceUI(); loadPasswordUI(); }
   if (name !== "logs") stopLogPolling();
 }
 
@@ -979,6 +1079,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#route-add-btn").addEventListener("click", () => openRouteModal());
   initLogsUI();
   $("#btn-cred-back").addEventListener("click", () => switchView("credentials"));
+  initPasswordUI();
   // 教程入口动态渲染在凭据表单与已配置卡片中，走事件委托（两个入口 id 同前缀）
   $("#cred-body").addEventListener("click", e => {
     if (e.target.closest("[id^='link-cred-guide']")) switchView("cred-help");

@@ -690,3 +690,12 @@ input[type="range"]::-moz-range-thumb {
 .bg-card.bg-sunset { background-image: url('/assets/bg/sunset.jpg'); }
 .bg-card.bg-upload { background: rgba(255, 255, 255, .06); align-items: center; justify-content: center; }
 .bg-card.bg-none { background: rgba(255, 255, 255, .04); align-items: center; justify-content: center; }
+
+/* ---- 登录密码卡片 ---- */
+.hint.warn {
+  color: var(--accent-strong);
+  background: rgba(246, 130, 31, .12);
+  border: 1px solid rgba(246, 130, 31, .4);
+  border-radius: 10px;
+  padding: 8px 12px;
+}

@@ -208,9 +208,9 @@ try:
         page.wait_for_selector("text=已保存", timeout=5000)
         check("设置保存反馈", True)
 
-        # 外观面板：三档布局导航 + 主题色实时预览 + 背景预设
+        # 外观面板：三档布局导航（含登录密码共 6 项）+ 主题色实时预览 + 背景预设
         check("设置分区导航渲染", page.is_visible(".settings-nav")
-              and page.locator(".settings-nav a").count() == 5)
+              and page.locator(".settings-nav a").count() == 6)
         default_accent = page.evaluate(
             "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
         page.click('#theme-swatches .sw[data-color="#4F8EF7"]')
