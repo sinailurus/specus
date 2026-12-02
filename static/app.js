@@ -125,7 +125,21 @@ async function enterApp() {
   initAppearanceUI();
   initLoginAppearanceUI();
   initSettingsNav();
+  focusSettingsAnchor();  // 带锚点进站（cookie 自动恢复路径）
 }
+
+/* 带锚点进站：URL 带 #sett-xxx 时切到设置视图并滚到对应组。
+   覆盖三个入口：文档页「返回 Specus」按钮（replace 回 /#sett-about）、
+   顶部设置锚链接（此前在非设置视图下点击只改 hash 滚不动的暗病一并修复）、
+   直接带锚点 URL 访问。hashchange 持续接管；未登录时不动（登录后 enterApp 会补调）。 */
+function focusSettingsAnchor() {
+  if (!/^#sett-[a-z-]+$/.test(location.hash)) return;
+  if ($("#view-app").hidden) return;
+  switchView("settings");
+  const el = document.querySelector(location.hash);
+  if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: "smooth" }));
+}
+window.addEventListener("hashchange", focusSettingsAnchor);
 
 /* ---- 弹窗 ---- */
 async function _busyConfirm(maskId, okId, onOk) {
