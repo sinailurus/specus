@@ -192,6 +192,10 @@ input[type="checkbox"]:checked::after {
   background: rgba(10, 16, 28, .35);
   color: var(--text-soft);
 }
+/* 退出登录钮：桌面显示文字（默认），手机端收纳为幽灵描边图标钮（释放顶栏空间，
+   五个 tab 免滑动全展示，2026-12-02 小样 A 定稿） */
+#logout-btn .lg-ic { display: none; }
+#logout-btn .lg-tx { display: inline; }
 .btn.danger-btn { border-color: var(--danger); color: var(--danger); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
@@ -581,7 +585,14 @@ input[type="checkbox"]:checked::after {
   .nav-btn { white-space: nowrap; padding: 7px 9px; font-size: 14px; }
   .side-foot { margin: 0; flex: none; flex-direction: row; align-items: center; gap: 6px; }
   .side-foot .ver { display: none; }
-  .side-foot .btn { padding: 6px 12px; }
+  /* 退出登录 → 幽灵描边图标钮（小样 A 定稿）：中性色描边 + 电源图标 */
+  .side-foot #logout-btn {
+    width: 32px; height: 32px; padding: 0;
+    border-radius: 9px;
+    background: transparent;
+  }
+  .side-foot #logout-btn .lg-tx { display: none; }
+  .side-foot #logout-btn .lg-ic { display: block; width: 16px; height: 16px; }
   .app-main { padding: 14px; }
   .card { flex-wrap: wrap; }
   .card .ops { width: 100%; }
