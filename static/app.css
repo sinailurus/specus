@@ -705,3 +705,32 @@ input[type="range"]::-moz-range-thumb {
   justify-content: space-between;
   gap: 10px;
 }
+.pw-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  border-radius: 10px;
+}
+.pw-box input { flex: 1; min-width: 0; border: none; background: transparent; }
+.pw-box:focus-within { outline: none; }
+.pw-copy {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  color: var(--text-dim, var(--text));
+  opacity: .75;
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: opacity .12s, background .12s;
+}
+.pw-copy:hover { opacity: 1; background: rgba(255, 255, 255, .08); }
+.pw-copy.ok { color: var(--ok); opacity: 1; }
+.pw-copy:disabled { opacity: .35; cursor: default; }
+.pw-copy:disabled:hover { background: transparent; }

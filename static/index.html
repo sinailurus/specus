@@ -200,14 +200,20 @@
                 <label for="pw-new">新密码（6 至 128 位）</label>
                 <button id="pw-show" class="pill-toggle" type="button" aria-pressed="false">明文 · 关</button>
               </div>
-              <input id="pw-new" type="password" maxlength="128" placeholder="输入新密码或点击生成" autocomplete="new-password">
+              <div class="pw-box">
+                <input id="pw-new" type="password" maxlength="128" placeholder="输入新密码或点击生成" autocomplete="new-password">
+                <button id="pw-copy" class="pw-copy" type="button" title="复制密码">
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M9.5 4.5V3A1.5 1.5 0 0 0 8 1.5H3A1.5 1.5 0 0 0 1.5 3v5A1.5 1.5 0 0 0 3 9.5h1.5" stroke="currentColor" stroke-width="1.2"/></svg>
+                  <span id="pw-copy-txt">复制</span>
+                </button>
+              </div>
               <p class="hint" id="pw-strength" hidden></p>
             </div>
             <div class="ops" style="margin-top:10px;gap:8px">
               <button id="pw-generate" class="btn small" type="button">生成随机密码</button>
               <button id="pw-save" class="btn primary small" type="button">保存新密码</button>
             </div>
-            <p class="hint">保存后所有已登录设备（包括当前设备）将退出登录，请使用新密码重新登录。
+            <p class="hint">生成的随机密码只会显示一次，保存后无法查看，请妥善保存。保存后所有已登录设备（包括当前设备）将退出登录，请使用新密码重新登录。
             <button type="button" class="doc-link" id="link-pw-help">忘记密码怎么办？</button></p>
             <p id="pw-msg" class="hint" hidden></p>
           </div>
