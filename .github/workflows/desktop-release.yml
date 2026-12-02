@@ -150,6 +150,50 @@ jobs:
       - name: PyInstaller 打包
         run: pyinstaller specus.spec --noconfirm
 
+      - name: 桌面包冒烟：启动并探测健康接口（Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $data = Join-Path $env:RUNNER_TEMP "smoke_data"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $tag = $env:GITHUB_REF_NAME.TrimStart("v")
+          $p = Start-Process -FilePath "dist/Specus.exe" -ArgumentList '--port','8913','--password','smoketest123','--data-dir',$data -PassThru -WindowStyle Hidden
+          $ok = $false; $h = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            try {
+              $h = Invoke-RestMethod "http://127.0.0.1:8913/api/health" -TimeoutSec 2
+              if ($h.status -eq "ok") { $ok = $true; break }
+            } catch { Start-Sleep -Milliseconds 500 }
+          }
+          if (-not $ok) { Write-Output "::error::健康接口未就绪"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; exit 1 }
+          if ($h.version -ne $tag) { Write-Output "::error::包内版本 $($h.version) 与 tag $tag 不一致"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; exit 1 }
+          $r = Invoke-WebRequest "http://127.0.0.1:8913/api/login" -Method POST -Body '{"password":"smoketest123"}' -ContentType "application/json" -UseBasicParsing
+          if ($r.StatusCode -ne 200) { Write-Output "::error::登录失败"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; exit 1 }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Write-Output "桌面包冒烟通过（版本 $tag）"
+
+      - name: 桌面包冒烟：启动并探测健康接口（macOS）
+        if: runner.os == 'macOS'
+        run: |
+          set -e
+          data="$RUNNER_TEMP/smoke_data"; mkdir -p "$data"
+          chmod +x "dist/Specus"
+          BROWSER=true "dist/Specus" --port 8913 --password smoketest123 --data-dir "$data" > smoke.log 2>&1 &
+          pid=$!
+          ok=""
+          for i in $(seq 1 60); do
+            if curl -sf "http://127.0.0.1:8913/api/health" -o /tmp/health.json 2>/dev/null; then
+              grep -q '"status": *"ok"' /tmp/health.json && ok=1 && break
+            fi
+            sleep 0.5
+          done
+          if [ -z "$ok" ]; then echo "::error::健康接口未就绪"; cat smoke.log; kill $pid 2>/dev/null || true; exit 1; fi
+          grep -q "\"version\": *\"${GITHUB_REF_NAME#v}\"" /tmp/health.json || { echo "::error::包内版本与 tag 不一致: $(cat /tmp/health.json)"; kill $pid 2>/dev/null || true; exit 1; }
+          curl -sf -X POST "http://127.0.0.1:8913/api/login" -H "Content-Type: application/json" -d '{"password":"smoketest123"}' > /dev/null || { echo "::error::登录失败"; kill $pid 2>/dev/null || true; exit 1; }
+          kill $pid 2>/dev/null || true
+          echo "桌面包冒烟通过（版本 ${GITHUB_REF_NAME#v}）"
+
       - name: 组装发行包（Specus + bin + ini 模板 + 使用说明）
         id: zip
         shell: python
