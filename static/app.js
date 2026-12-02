@@ -965,7 +965,7 @@ function initPasswordUI() {
     const on = $("#pw-show").getAttribute("aria-pressed") !== "true";
     $("#pw-show").setAttribute("aria-pressed", String(on));
     $("#pw-show").classList.toggle("on", on);
-    $("#pw-show").textContent = "显示明文 · " + (on ? "开" : "关");
+    $("#pw-show").textContent = "明文 · " + (on ? "开" : "关");
     $("#pw-new").type = on ? "text" : "password";
   });
   $("#link-proto-guide").addEventListener("click", () => switchView("proto-help"));
