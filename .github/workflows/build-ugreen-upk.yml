@@ -51,14 +51,14 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: ghcr.io/sinailurus/specus:0.4.0-beta.1
+          tags: ghcr.io/sinailurus/specus:${APP_VERSION}
         env:
           APP_VERSION: ${{ env.APP_VERSION }}
 
       - name: Export image tar
         run: |
-          docker save -o ugreen/specus-app/rootfs_amd64/images/specus-0.4.0-beta.1-amd64.tar \
-            ghcr.io/sinailurus/specus:0.4.0-beta.1
+          docker save -o ugreen/specus-app/rootfs_amd64/images/specus-${APP_VERSION}-amd64.tar \
+            ghcr.io/sinailurus/specus:${APP_VERSION}
           ls -lh ugreen/specus-app/rootfs_amd64/images/
 
       - name: Install verified ugcli
@@ -89,7 +89,7 @@ jobs:
       - name: Upload UPK packages
         uses: actions/upload-artifact@v4
         with:
-          name: specus-ugos-pro-0.4.0-beta.1.${{ inputs.build_number }}
+          name: specus-ugos-pro-${{ env.APP_VERSION }}.${{ inputs.build_number }}
           path: |
             ugreen/specus-app/build_dir/pkgs/upk/*.upk
             ugreen/specus-app/build_dir/pkgs/upk/SHA256SUMS-UPK

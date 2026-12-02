@@ -15,6 +15,7 @@ venv/
 .DS_Store
 Thumbs.db
 specus.ini
+!desktop/specus.ini
 
 # 构建产物
 dist/
