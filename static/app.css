@@ -702,8 +702,11 @@ input[type="range"]::-moz-range-thumb {
 .pw-input-row { display: flex; align-items: center; gap: 12px; }
 .pw-input-row input:first-child { flex: 1; min-width: 0; }
 .pw-show {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: 7px;
   white-space: nowrap; font-size: 13px; color: var(--text-dim, var(--text));
-  cursor: pointer;
+  cursor: pointer; flex: 0 0 auto;
 }
-.pw-show input { width: auto; margin: 0; }
+.pw-show input {
+  width: 17px; height: 17px; flex: 0 0 auto; margin: 0;
+  accent-color: var(--accent); cursor: pointer;
+}
