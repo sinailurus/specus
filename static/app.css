@@ -201,6 +201,18 @@ input[type="checkbox"]:checked::after {
 
 /* ---- 主壳布局 ---- */
 .app { display: flex; min-height: 100vh; }
+/* 电脑端长内容滚动时侧栏钉在视口内：默认 flex stretch 会把侧栏拉到与
+   主内容同高，退出登录被推到页底、一级菜单随页面滚走（真机反馈）。
+   position 必须 !important：86 行 #view-app > :not(#bg-layer) 权重 (2,0,0)，
+   ID/类选择器都压不过（与手机端顶栏 sticky 同因同解） */
+#view-app > .app-side {
+  position: sticky !important;
+  top: 0;
+  height: 100vh;
+  align-self: flex-start;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
 .app-side {
   width: 200px;
   flex: none;
@@ -634,6 +646,8 @@ input[type="checkbox"]:checked::after {
     border-bottom: 0;
     position: sticky !important;
     top: 0;
+    height: auto;        /* 重置桌面侧栏的视口高：手机端是单行顶栏 */
+    overflow: visible;
     z-index: 30 !important;
     background: rgba(16, 26, 42, .82);
     -webkit-backdrop-filter: blur(8px);
