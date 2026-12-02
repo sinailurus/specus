@@ -58,8 +58,50 @@ jobs:
             python "$t"
           done
 
+  # e2e 门禁：接口 / 浏览器全流程；红了不出镜像与安装包
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装依赖
+        run: pip install -r requirements.txt playwright
+
+      - name: 缓存 Playwright 浏览器
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-v1
+
+      - name: 安装 Chromium
+        run: playwright install chromium
+
+      - name: 跑接口 e2e 与安全自检（脚本自带服务）
+        run: |
+          python tests/e2e.py
+          python tests/security_check.py
+
+      - name: 跑浏览器 smoke（脚本自带服务）
+        run: python tests/smoke_ui.py
+
+      - name: 上传失败现场（界面截图）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-fail
+          path: packaging/logo/_preview/
+          retention-days: 7
+          if-no-files-found: ignore
+
+
   build-desktop:
-    needs: [verify-version, unit-tests]
+    needs: [verify-version, unit-tests, e2e]
     if: startsWith(github.ref, 'refs/tags/') && (!contains(github.ref, '-beta') || inputs.force_release == 'true')
     runs-on: ${{ matrix.os }}
     permissions:
