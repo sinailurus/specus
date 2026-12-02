@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "1.1.0-beta.6"
+APP_VERSION = "1.1.0-beta.7"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
