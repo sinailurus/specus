@@ -546,6 +546,10 @@ input[type="checkbox"]:checked::after {
   overflow-y: auto;
 }
 .modal h3 { margin: 0 0 12px; font-size: 15px; }
+/* 弹层内说明文字：中文长段落行距段距放宽，避免密排 */
+.modal .hint { line-height: 1.9; margin: 12px 0 2px; letter-spacing: .2px; }
+.modal .hint + .hint { margin-top: 12px; }
+.modal .form-row + .hint { margin-top: 10px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 /* 确认型：全断点居中紧凑卡片（320px，按钮横排靠右） */
 .modal-confirm {
