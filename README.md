@@ -9,10 +9,14 @@ Specus（拉丁语「隧道、暗渠」，古罗马引水渠用词）是一个�
 ## 功能
 
 - 隧道管理：列表、创建、删除（调用 Cloudflare API v4）
-- 连接器：启动 / 停止 cloudflared、异常退出自动重启、开机自连
-- 路由：公网域名 + 内网服务地址，自动匹配 DNS Zone 并写入 CNAME
-- 日志：cloudflared 运行日志实时查看
+- 连接器：启动 / 停止 cloudflared、异常退出自动重启（指数退避）、开机自连、运行中变更自动热重启
+- 路由：公网域名 + 内网服务地址，自动匹配 DNS Zone 并写入 CNAME；支持备注、暂停 / 恢复（DNS 与配置保留）、忽略上游自签证书校验；改动公网域名会同步更新解析记录
+- 日志：cloudflared 运行日志实时查看，支持一键复制与导出
+- 凭据：API Token 加密落库、掩码展示，内置双语配置教程
 - 数据备份：导出 / 导入 zip 备份包，导入前自动留档、一键回滚；默认不含凭据，可勾选包含（密文，仅本机密钥可解）
+- 外观：自定义主题色、背景图预设与自定义背景
+- 界面：适配 PC / 平板 / 手机，全部控件随主题渲染，浅色 / 深色自适应
+- 安全：登录限速、会话签名、安全响应头等基础防护随版本内置
 - 隐私政策与使用条款随应用内置（设置页可查看）
 
 ## 界面
@@ -20,10 +24,25 @@ Specus（拉丁语「隧道、暗渠」，古罗马引水渠用词）是一个�
 | 隧道 | 路由 |
 | --- | --- |
 | ![隧道](docs/screenshots/ui-tunnels.png) | ![路由](docs/screenshots/ui-routes.png) |
+| **凭据** | **设置** |
+| ![凭据](docs/screenshots/ui-credentials.png) | ![设置](docs/screenshots/ui-settings.png) |
 
-截图中数据为假数据（演示模式生成），非真实配置。
+截图中数据为虚构演示数据，非真实配置。
 
-## 快速开始（Docker Compose）
+## 快速开始
+
+### 桌面版（Windows / macOS，免装 Docker）
+
+1. 从 [Releases](https://github.com/sinailurus/specus/releases/latest) 按平台下载 zip 并解压
+   - Windows：`Specus-*-windows-x64.zip`，双击 `Specus.exe`
+   - macOS：M 系列芯片选 `apple-silicon`，Intel 芯片选 `intel`，双击 `Specus`（首次打开需在「系统设置 → 隐私与安全性」放行）
+2. 浏览器自动打开 `http://127.0.0.1:8320`
+3. 官方 cloudflared 连接器已内置在包内，无需单独安装
+4. 详细步骤见压缩包内「使用说明.txt」（Windows）或「使用说明-Mac.txt」（macOS）
+
+### NAS / 服务器（Docker Compose）
+
+镜像发布在 Docker Hub（`sinailurus/specus`），同步推送 GHCR。
 
 ```bash
 mkdir specus && cd specus
@@ -36,9 +55,13 @@ docker compose up -d
 
 浏览器访问 `http://NAS_IP:8320`。
 
-### Windows 用户
+#### Windows 用户
 
 Docker Desktop 的 host 网络指向虚拟机而非 Windows 本机，请使用 compose 文件中的 bridge 备选配置，回源地址填 `host.docker.internal:端口`。详见 docker-compose.yml 内注释。
+
+### 手机访问
+
+与电脑在同一局域网时，直接访问 `http://NAS_IP:8320`，界面按屏幕宽度自适应。
 
 ## 配置
 
@@ -50,8 +73,15 @@ Docker Desktop 的 host 网络指向虚拟机而非 Windows 本机，请使用 c
 
 数据（数据库、密钥、配置）全部保存在挂载的 `/data` 目录内，升级 = 拉新镜像重建容器，数据无损。
 
+桌面版数据保存在 exe（或 Specus）旁的 `data` 文件夹，可经 `specus.ini` 改路径。
+
+## 安全建议
+
+- 面板经隧道暴露公网前，务必在 `.env`（或 `specus.ini`）设置 12 位以上随机 `AUTH_PASSWORD`
+- 更进一步可在 Cloudflare 侧为面板域名叠加 Access 策略，限制只有指定邮箱能访问
+
 ## 许可与声明
 
 - 本项目代码：PolyForm Noncommercial License 1.0.0，见 [LICENSE](LICENSE)
-- 镜像内嵌 cloudflared（Apache-2.0），声明见 [THIRD_PARTY.md](THIRD_PARTY.md)
+- 镜像与桌面包内嵌 cloudflared（Apache-2.0），声明见 [THIRD_PARTY.md](THIRD_PARTY.md)
 - README 中的界面截图仅作演示用途，数据均为虚构
