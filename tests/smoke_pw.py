@@ -32,13 +32,16 @@ class Client:
         self.base = base
         self.cookie = ""
 
-    def req(self, method, path, body=None):
+    def req(self, method, path, body=None, raw_body=None):
         headers = {"Content-Type": "application/json"}
         if self.cookie:
             headers["Cookie"] = self.cookie
+        if raw_body is None:
+            data = json.dumps(body).encode() if body is not None else None
+        else:
+            data = raw_body
         r = urllib.request.Request(self.base + path, method=method,
-                                   data=json.dumps(body).encode() if body is not None else None,
-                                   headers=headers)
+                                   data=data, headers=headers)
         try:
             resp = urllib.request.urlopen(r, timeout=10)
             code, set_cookie, payload = resp.status, resp.headers.get("Set-Cookie", ""), resp.read()
@@ -46,6 +49,8 @@ class Client:
             code, set_cookie, payload = e.code, e.headers.get("Set-Cookie", ""), e.read()
         if set_cookie:
             self.cookie = set_cookie.split(";")[0]
+        if raw_body is not None:
+            return code, {"raw": payload}
         return code, json.loads(payload.decode() or "{}")
 
 
@@ -106,6 +111,19 @@ def main():
         check("旧会话已失效", old_cookie != c.cookie)
         check("改密后旧凭据密文可解", creds_mod.decrypt(enc_before) == "cf-token-under-test")
         check("改密后新加解密正常", creds_mod.decrypt(creds_mod.encrypt("x")) == "x")
+        # 备份包不得包含面板密码哈希（防离线爆破；恢复后回退初始密码）
+        import io
+        import zipfile
+        import sqlite3 as s3
+        code, d = c.req("GET", "/api/export?sensitive=0", raw_body=b"")
+        z = zipfile.ZipFile(io.BytesIO(d["raw"]))
+        tmpf = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        tmpf.write(z.read("specus.db")); tmpf.close()
+        con = s3.connect(tmpf.name)
+        n_hash = con.execute(
+            "SELECT COUNT(*) FROM settings WHERE key='auth_password_hash'").fetchone()[0]
+        con.close(); os.unlink(tmpf.name)
+        check("备份包不含面板密码哈希", n_hash == 0)
         # 旧 Cookie 手动回放验证纪元已递增
         r = urllib.request.Request(base + "/api/tunnels", headers={"Cookie": old_cookie})
         try:

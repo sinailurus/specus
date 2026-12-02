@@ -30,8 +30,15 @@ ROLLBACK_DIR = os.path.join(DATA_DIR, "import-rollback")
 ROLLBACK_FILE = os.path.join(ROLLBACK_DIR, "pre-import.zip")
 
 
+# 始终不进备份的 settings key：面板密码哈希（PBKDF2，防弱密码被离线爆破）
+# 与会话纪元（跨机恢复后本地重登一次即可）。恢复后无密码哈希 = 回退部署初始密码，
+# 与「忘记密码」重置开关的兜底行为一致。
+BACKUP_EXCLUDED_SETTINGS_KEYS = ("auth_password_hash",)
+
+
 def _snapshot_db_bytes(strip_sensitive: bool) -> bytes:
-    """用 sqlite backup API 取一致性快照；strip_sensitive 时清空凭据表。"""
+    """用 sqlite backup API 取一致性快照；strip_sensitive 时清空凭据表，
+    并始终剔除面板密码哈希（不随备份离开本机数据目录）。"""
     src = sqlite3.connect(os.path.join(DATA_DIR, "specus.db"), timeout=10)
     fd, tmp_path = tempfile.mkstemp(suffix=".db")
     os.close(fd)
@@ -41,13 +48,16 @@ def _snapshot_db_bytes(strip_sensitive: bool) -> bytes:
             src.backup(dst)
         finally:
             dst.close()
-        if strip_sensitive:
-            dst = sqlite3.connect(tmp_path)
-            try:
+        dst = sqlite3.connect(tmp_path)
+        try:
+            if strip_sensitive:
                 dst.execute("DELETE FROM credentials")
-                dst.commit()
-            finally:
-                dst.close()
+            placeholders = ",".join("?" * len(BACKUP_EXCLUDED_SETTINGS_KEYS))
+            dst.execute(f"DELETE FROM settings WHERE key IN ({placeholders})",
+                        BACKUP_EXCLUDED_SETTINGS_KEYS)
+            dst.commit()
+        finally:
+            dst.close()
         with open(tmp_path, "rb") as f:
             return f.read()
     finally:
