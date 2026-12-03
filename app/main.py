@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "1.1.4"
+APP_VERSION = "1.1.5-beta.1"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -606,7 +606,7 @@ def settings_put(request: Request, body: dict):
 
 # ---------------------------------------------------------------- 外观
 
-BG_PRESETS = {"", "preset:aurora", "preset:candy", "preset:sunset", "custom"}
+BG_PRESETS = {"", "preset:aurora", "preset:candy", "preset:sunset", "preset:pine", "preset:deepsea", "custom"}
 BG_DIR_NAME = "bg"
 _BG_FILES = {"main": "bg-main.jpg", "login": "bg-login.jpg"}
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
