@@ -809,6 +809,8 @@ input[type="checkbox"]:checked::after {
 .preset-swatch[data-preset="preset:aurora"] { background-image: url('/assets/bg/aurora.jpg'); }
 .preset-swatch[data-preset="preset:candy"] { background-image: url('/assets/bg/candy.jpg'); }
 .preset-swatch[data-preset="preset:sunset"] { background-image: url('/assets/bg/sunset.jpg'); }
+.preset-swatch[data-preset="preset:pine"] { background-image: url('/assets/bg/pine.jpg'); }
+.preset-swatch[data-preset="preset:deepsea"] { background-image: url('/assets/bg/deepsea.jpg'); }
 
 .mask-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .mask-row .hint { margin: 0; white-space: nowrap; }
@@ -842,6 +844,8 @@ input[type="range"]::-moz-range-thumb {
 }
 .bg-card.bg-grad { background: linear-gradient(135deg, #1B2B45, #3D2B1F); }
 .bg-card.bg-aurora { background-image: url('/assets/bg/aurora.jpg'); }
+.bg-card.bg-pine { background-image: url('/assets/bg/pine.jpg'); }
+.bg-card.bg-deepsea { background-image: url('/assets/bg/deepsea.jpg'); }
 .bg-card.bg-candy { background-image: url('/assets/bg/candy.jpg'); }
 .bg-card.bg-sunset { background-image: url('/assets/bg/sunset.jpg'); }
 .bg-card.bg-upload { background: rgba(255, 255, 255, .06); align-items: center; justify-content: center; }
