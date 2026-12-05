@@ -219,9 +219,9 @@ try:
             "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
         check("主题色点击实时生效", themed == "#4F8EF7" and themed != default_accent,
               f"{default_accent} → {themed}")
-        page.click('#bg-presets .preset-swatch[data-preset="preset:aurora"]')
-        check("背景预设选中态", "on" in page.get_attribute(
-            '#bg-presets .preset-swatch[data-preset="preset:aurora"]', "class"))
+        page.click('#bg-presets .preset-swatch[data-key="blob:aurora"]')
+        check("光斑预设选中态+主题联动", "on" in page.get_attribute(
+            '#bg-presets .preset-swatch[data-key="blob:aurora"]', "class"))
         page.click("#appearance-save")
         page.wait_for_selector("#appearance-msg:not([hidden])", timeout=5000)
         check("外观保存反馈", True)

@@ -257,12 +257,12 @@ def main():
         check("登录页外观公开可读", code == 200)
         code, d = c.req("PUT", "/api/login-appearance",
                         {"login_title": "我的面板", "login_welcome": "欢迎回家",
-                         "login_bg": "preset:aurora", "login_mask": 40})
+                         "login_bg": "blob:aurora", "login_mask": 40})
         check("保存登录页外观", code == 200)
         code, d = c.req("GET", "/api/login-appearance")
         check("登录页外观落库", d.get("login_title") == "我的面板"
-              and d.get("login_bg") == "preset:aurora" and d.get("login_mask") == "40")
-        code, d = c.req("PUT", "/api/login-appearance", {"login_bg": "preset:nope"})
+              and d.get("login_bg") == "blob:aurora" and d.get("login_mask") == "40")
+        code, d = c.req("PUT", "/api/login-appearance", {"login_bg": "blob:nope"})
         check("非法登录背景 400", code == 400)
         anon = Client()
         code, _ = anon.req("GET", "/api/appearance")
@@ -272,16 +272,22 @@ def main():
         code, d = c.req("GET", "/api/appearance")
         check("主应用外观默认值", code == 200 and d.get("bg_mask") == "35")
         code, d = c.req("PUT", "/api/appearance",
-                        {"theme_color": "#4F8EF7", "bg_preset": "preset:sunset",
-                         "bg_mask": 50})
+                        {"theme_color": "#4F8EF7", "bg_preset": "blob:sunset",
+                         "bg_mask": 50, "blob_brightness": 110})
         check("保存主应用外观", code == 200)
         code, d = c.req("GET", "/api/appearance")
         check("主题色落库", d.get("theme_color") == "#4F8EF7"
-              and d.get("bg_preset") == "preset:sunset")
+              and d.get("bg_preset") == "blob:sunset" and d.get("blob_brightness") == "110")
         code, d = c.req("PUT", "/api/appearance", {"theme_color": "red"})
         check("非法主题色 400", code == 400)
         code, d = c.req("PUT", "/api/appearance", {"bg_mask": 200})
         check("非法遮罩 400", code == 400)
+        code, d = c.req("PUT", "/api/appearance", {"blob_brightness": 200})
+        check("非法亮度 400", code == 400)
+        code, d = c.req("PUT", "/api/appearance", {"bg_preset": "preset:sunset"})
+        check("旧图片键迁移落库", code == 200 and d.get("ok"))
+        code, d = c.req("GET", "/api/appearance")
+        check("旧键读回为光斑档", d.get("bg_preset") == "blob:sunset")
         code, d = c.req("GET", "/api/bg-image/main")
         check("无自定义背景 404", code == 404)
         fake_jpeg = "data:image/jpeg;base64," + base64.b64encode(

@@ -18,7 +18,7 @@ from . import auth, backup, cloudflared, secrets as creds
 from .cfapi import CFAPIError, get_client
 from .db import init_db, get_setting, set_setting, db
 
-APP_VERSION = "1.1.5-beta.2"
+APP_VERSION = "1.2.0-beta.1"
 LOGIN_MAX_FAILS = 5            # 单 IP 连续失败上限
 LOGIN_GLOBAL_MAX = 20         # 全局失败上限（跨 IP 汇总，防分布式撞库换 IP 绕单点限速）
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -606,7 +606,29 @@ def settings_put(request: Request, body: dict):
 
 # ---------------------------------------------------------------- 外观
 
-BG_PRESETS = {"", "preset:aurora", "preset:candy", "preset:sunset", "preset:pine", "preset:deepsea", "custom"}
+# bg_preset 取值：blob:*=光斑预设（同一 CSS 渲染换配色，家族标准）；custom=自定义上传；空串=无背景。
+# 旧版图片壁纸键（preset:*）在读取时自动迁移到对应光斑档。
+BG_PRESETS = {"", "custom", "blob:brand", "blob:aurora", "blob:candy",
+              "blob:sunset", "blob:pine", "blob:deepsea"}
+_LEGACY_BG_MAP = {
+    "preset:aurora": "blob:aurora", "preset:candy": "blob:candy",
+    "preset:sunset": "blob:sunset", "preset:pine": "blob:pine",
+    "preset:deepsea": "blob:deepsea",
+}
+
+
+def _migrate_bg(value: str | None) -> str:
+    """旧取值 → 光斑预设键。None（未设置）→ 品牌光斑（出厂默认背景）；
+    空串=用户选了无背景，保留；已知旧图片键映射到对应光斑档；未知值回落品牌光斑。"""
+    if value is None:
+        return "blob:brand"
+    if value == "":
+        return ""
+    if value in BG_PRESETS:
+        return value
+    return _LEGACY_BG_MAP.get(value, "blob:brand")
+
+
 BG_DIR_NAME = "bg"
 _BG_FILES = {"main": "bg-main.jpg", "login": "bg-login.jpg"}
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -623,10 +645,13 @@ def _bg_path(scope: str) -> str:
 
 @app.get("/api/appearance")
 def appearance_get(request: Request):
-    """主应用外观（登录后可见）。theme_color 空串 = 默认主题橙。"""
+    """主应用外观（登录后可见）。theme_color 空串 = 默认主题橙；
+    bg_preset 缺省/旧值自动迁移 → 光斑预设（品牌光斑为出厂默认）。"""
     require_auth(request)
     with db() as conn:
-        data = _read_appearance(conn, {"theme_color": "", "bg_preset": "", "bg_mask": "35"})
+        data = _read_appearance(conn, {"theme_color": "", "bg_preset": None,
+                                       "bg_mask": "35", "blob_brightness": "100"})
+    data["bg_preset"] = _migrate_bg(data["bg_preset"])
     data["has_custom_bg"] = os.path.exists(_bg_path("main"))
     return data
 
@@ -636,17 +661,29 @@ def appearance_put(request: Request, body: dict):
     require_auth(request)
     if "theme_color" in body and body["theme_color"] and not _HEX_RE.match(body["theme_color"]):
         raise HTTPException(status_code=400, detail="主题色格式应为 #RRGGBB")
-    if "bg_preset" in body and body["bg_preset"] not in BG_PRESETS:
-        raise HTTPException(status_code=400, detail="未知的背景预设")
+    if "bg_preset" in body:
+        # blob: 前缀但不在白名单 = 新客户端乱键，严格拒绝；
+        # 旧客户端的 preset:* 图片键才静默迁移为光斑键
+        if body["bg_preset"].startswith("blob:") and body["bg_preset"] not in BG_PRESETS:
+            raise HTTPException(status_code=400, detail="未知的背景预设")
+        body["bg_preset"] = _migrate_bg(body["bg_preset"])
+        if body["bg_preset"] not in BG_PRESETS:
+            raise HTTPException(status_code=400, detail="未知的背景预设")
     if "bg_mask" in body:
         try:
             if not 0 <= int(body["bg_mask"]) <= 85:
                 raise ValueError
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="遮罩浓度应为 0-85 的整数")
+    if "blob_brightness" in body:
+        try:
+            if not 60 <= int(body["blob_brightness"]) <= 140:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="光斑亮度应为 60-140 的整数")
     with db() as conn:
         for key, value in body.items():
-            if key in ("theme_color", "bg_preset", "bg_mask"):
+            if key in ("theme_color", "bg_preset", "bg_mask", "blob_brightness"):
                 set_setting(conn, key, str(value))
     return {"ok": True}
 
@@ -664,8 +701,16 @@ def login_appearance_get():
 @app.put("/api/login-appearance")
 def login_appearance_put(request: Request, body: dict):
     require_auth(request)
-    if "login_bg" in body and body["login_bg"] not in BG_PRESETS | {"none"}:
-        raise HTTPException(status_code=400, detail="未知的登录页背景")
+    if "login_bg" in body:
+        # 登录页特有取值：""=主题渐变（默认）、"none"=无背景；其余经迁移映射为光斑键
+        v = body["login_bg"]
+        if v not in ("", "none"):
+            if v.startswith("blob:") and v not in BG_PRESETS:
+                raise HTTPException(status_code=400, detail="未知的登录页背景")
+            v = _migrate_bg(v)
+            if v not in BG_PRESETS:
+                raise HTTPException(status_code=400, detail="未知的登录页背景")
+        body["login_bg"] = v
     if "login_mask" in body:
         try:
             if not 0 <= int(body["login_mask"]) <= 85:
