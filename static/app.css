@@ -806,11 +806,6 @@ input[type="checkbox"]:checked::after {
 }
 .preset-swatch.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 .preset-swatch.preset-none { display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .05); }
-.preset-swatch[data-preset="preset:aurora"] { background-image: url('/assets/bg/aurora.jpg'); }
-.preset-swatch[data-preset="preset:candy"] { background-image: url('/assets/bg/candy.jpg'); }
-.preset-swatch[data-preset="preset:sunset"] { background-image: url('/assets/bg/sunset.jpg'); }
-.preset-swatch[data-preset="preset:pine"] { background-image: url('/assets/bg/pine.jpg'); }
-.preset-swatch[data-preset="preset:deepsea"] { background-image: url('/assets/bg/deepsea.jpg'); }
 
 .mask-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .mask-row .hint { margin: 0; white-space: nowrap; }
@@ -904,3 +899,49 @@ input[type="range"]::-moz-range-thumb {
 .pw-copy.ok { color: var(--ok); opacity: 1; }
 .pw-copy:disabled { opacity: .55; cursor: default; }
 .pw-copy:disabled:hover { background: transparent; }
+
+/* ---- 打样：光斑背景（Cuniculus 家族标准移植，仅本地小样未发版） ---- */
+#bg-layer.bg-blob {
+  background:
+    radial-gradient(720px 480px at 14% 6%,  var(--blob-1), transparent 60%),
+    radial-gradient(820px 560px at 88% 12%, var(--blob-2), transparent 60%),
+    radial-gradient(1000px 700px at 46% 110%, var(--blob-3), transparent 62%),
+    radial-gradient(560px 420px at 70% 45%,  var(--blob-4), transparent 65%),
+    linear-gradient(163deg, var(--blob-base-1) 0%, var(--blob-base-2) 55%, var(--blob-base-3) 100%);
+}
+#bg-layer.bg-blob::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* ---- 光斑预设 UI（家族标准，Cuniculus 同构） ---- */
+/* 主应用预设行：光斑缩略（小尺寸光斑 + 同源基色） */
+.preset-swatch.blob-thumb {
+  background:
+    radial-gradient(28px 18px at 20% 15%,  var(--blob-1), transparent 70%),
+    radial-gradient(30px 20px at 80% 20%,  var(--blob-2), transparent 70%),
+    radial-gradient(34px 22px at 45% 95%,  var(--blob-3), transparent 72%),
+    radial-gradient(18px 14px at 68% 50%,  var(--blob-4), transparent 75%),
+    linear-gradient(163deg, var(--blob-base-1) 0%, var(--blob-base-2) 55%, var(--blob-base-3) 100%);
+}
+/* 右上角配套主题色色点（选预设自动带主题色的视觉标识） */
+.preset-dot {
+  position: absolute; top: 3px; right: 3px;
+  width: 9px; height: 9px; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .55);
+}
+/* 自定义槽：已上传图片的缩略 */
+.preset-swatch.custom-thumb {
+  background-size: cover; background-position: center;
+}
+/* 登录页选择器：光斑卡（大卡版光斑渐变，变量内联在各卡 style） */
+.bg-card.blob-mini {
+  background:
+    radial-gradient(90px 60px at 18% 12%,  var(--blob-1), transparent 65%),
+    radial-gradient(110px 74px at 85% 18%, var(--blob-2), transparent 65%),
+    radial-gradient(130px 90px at 45% 105%, var(--blob-3), transparent 68%),
+    radial-gradient(70px 52px at 72% 48%,  var(--blob-4), transparent 70%),
+    linear-gradient(163deg, var(--blob-base-1) 0%, var(--blob-base-2) 55%, var(--blob-base-3) 100%);
+}

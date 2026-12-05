@@ -132,19 +132,12 @@
               </div>
             </div>
             <div class="form-row">
-              <label>背景图</label>
-              <div class="preset-row" id="bg-presets">
-                <button type="button" class="preset-swatch" data-preset="preset:aurora" title="极光"></button>
-                <button type="button" class="preset-swatch" data-preset="preset:candy" title="糖果"></button>
-                <button type="button" class="preset-swatch" data-preset="preset:sunset" title="日落"></button>
-                <button type="button" class="preset-swatch" data-preset="preset:pine" title="松林"></button>
-                <button type="button" class="preset-swatch" data-preset="preset:deepsea" title="深海"></button>
-                <button type="button" class="preset-swatch preset-none" data-preset="" title="无背景">无</button>
-              </div>
+              <label>背景</label>
+              <div class="preset-row" id="bg-presets"></div>
               <div class="mask-row">
-                <span class="hint">遮罩浓度</span>
+                <span class="hint" id="lbl-bg-slider">背景调节</span>
                 <input type="range" id="bg-mask" min="0" max="85" step="5">
-                <span class="hint" id="bg-mask-value">35%</span>
+                <span class="hint" id="bg-mask-value">—</span>
               </div>
               <div class="ops" style="margin-top:10px;gap:8px">
                 <label class="btn small" style="position:relative;overflow:hidden;cursor:pointer">
@@ -175,11 +168,12 @@
               <label>背景（预设与主应用共用）</label>
               <div class="bg-picker" id="login-bg-picker">
                 <button type="button" class="bg-card bg-grad" data-bg="" title="主题渐变（默认）"><span class="bg-name">主题渐变</span></button>
-                <button type="button" class="bg-card bg-aurora" data-bg="preset:aurora" title="极光"><span class="bg-name">极光</span></button>
-                <button type="button" class="bg-card bg-candy" data-bg="preset:candy" title="糖果"><span class="bg-name">糖果</span></button>
-                <button type="button" class="bg-card bg-sunset" data-bg="preset:sunset" title="日落"><span class="bg-name">日落</span></button>
-                <button type="button" class="bg-card bg-pine" data-bg="preset:pine" title="松林"><span class="bg-name">松林</span></button>
-                <button type="button" class="bg-card bg-deepsea" data-bg="preset:deepsea" title="深海"><span class="bg-name">深海</span></button>
+                <button type="button" class="bg-card blob-mini" data-bg="blob:brand" title="品牌光斑" style="--blob-1:rgba(246,130,31,.34);--blob-2:rgba(96,165,250,.22);--blob-3:rgba(226,90,90,.18);--blob-4:rgba(250,180,90,.14);--blob-base-1:#241826;--blob-base-2:#180f16;--blob-base-3:#100b10"><span class="bg-name">品牌光斑</span></button>
+                <button type="button" class="bg-card blob-mini" data-bg="blob:aurora" title="光斑·极光" style="--blob-1:rgba(34,162,173,.30);--blob-2:rgba(96,165,250,.26);--blob-3:rgba(52,211,153,.24);--blob-4:rgba(129,201,149,.15);--blob-base-1:#0d1b3a;--blob-base-2:#0a1228;--blob-base-3:#070b18"><span class="bg-name">极光</span></button>
+                <button type="button" class="bg-card blob-mini" data-bg="blob:sunset" title="光斑·日落" style="--blob-1:rgba(232,106,18,.34);--blob-2:rgba(226,90,90,.26);--blob-3:rgba(250,180,90,.20);--blob-4:rgba(224,106,90,.14);--blob-base-1:#2a1626;--blob-base-2:#1a0f1a;--blob-base-3:#120b12"><span class="bg-name">日落</span></button>
+                <button type="button" class="bg-card blob-mini" data-bg="blob:candy" title="光斑·糖果" style="--blob-1:rgba(192,132,252,.32);--blob-2:rgba(244,114,182,.26);--blob-3:rgba(103,232,249,.18);--blob-4:rgba(167,139,250,.16);--blob-base-1:#241532;--blob-base-2:#160f22;--blob-base-3:#0f0c16"><span class="bg-name">糖果</span></button>
+                <button type="button" class="bg-card blob-mini" data-bg="blob:pine" title="光斑·松林" style="--blob-1:rgba(47,158,143,.30);--blob-2:rgba(82,194,173,.24);--blob-3:rgba(20,101,90,.28);--blob-4:rgba(102,212,180,.14);--blob-base-1:#0a1c20;--blob-base-2:#0b2019;--blob-base-3:#071310"><span class="bg-name">松林</span></button>
+                <button type="button" class="bg-card blob-mini" data-bg="blob:deepsea" title="光斑·深海" style="--blob-1:rgba(30,143,176,.32);--blob-2:rgba(43,159,199,.26);--blob-3:rgba(25,192,200,.20);--blob-4:rgba(59,130,246,.16);--blob-base-1:#061a2e;--blob-base-2:#0a1226;--blob-base-3:#060a14"><span class="bg-name">深海</span></button>
                 <label class="bg-card bg-upload" title="上传自定义图片">
                   <input id="login-bg-file" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
                   <span class="bg-name">自定义</span>

@@ -55,7 +55,7 @@ def main():
                 {"hostname": host, "service": svc, "note": note, "no_tls_verify": 0},
                 cookie=ck)
         req("PUT", "/api/appearance",
-            {"theme_color": "", "bg_preset": "preset:sunset", "bg_mask": 35}, cookie=ck)
+            {"theme_color": "", "bg_preset": "blob:brand", "blob_brightness": 100}, cookie=ck)
         # 启动两条隧道的本地连接器（fake cloudflared），卡片呈现运行中状态
         req("POST", f"/api/tunnels/{lab}/start", {}, cookie=ck)
         req("POST", f"/api/tunnels/{med}/start", {}, cookie=ck)
