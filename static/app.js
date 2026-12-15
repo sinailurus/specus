@@ -1087,7 +1087,7 @@ function generatePassword() {
 
 async function copyToClipboard(text) {
   /* 剪贴板写入三级策略（权限模型）：
-     1) 安全上下文（HTTPS/localhost）用 Clipboard API——点击手势内 Chrome/Firefox/Safari 均允许；
+     1) 安全上下文（HTTPS/localhost）用 Clipboard API，点击手势内 Chrome/Firefox/Safari 均允许；
      2) 非安全上下文（局域网 http 直连时 navigator.clipboard 不存在）、
         权限被拒、或 Safari 异步上下文抛 NotAllowedError 时，
         降级 execCommand("copy") + 移出视口的 textarea（iOS 需 setSelectionRange）；
@@ -1364,9 +1364,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!mask || mask.hidden) return;
     const box = mask.querySelector(".modal");
     if (!box) return;
-    /* 三种内核行为分开处理，绝不能双重补偿：
+    /* 三种内核行为分开处理，不可双重补偿：
        a) winShrink 大：内核自动缩小 layout viewport（resizes-content / adjustResize），
-          mask(fixed inset:0) 已贴键盘上沿——只限高，不再垫 padding；
+          mask(fixed inset:0) 已贴键盘上沿，只限高不再垫 padding；
        b) 只有 vvShrink 大（iOS Safari / 旧 Chromium）：mask 仍是全屏高，
           需把贴底基准垫到键盘上沿（paddingBottom）再限高；
        c) 两者皆无（平推内核）：由 focusin 兜底处理。 */

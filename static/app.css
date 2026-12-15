@@ -86,7 +86,7 @@ body {
 #view-app > :not(#bg-layer) { position: relative; z-index: 1; }
 
 /* 正文内联链接（隐私政策 / 使用条款等入口）：一律接主题色，
-   不允许浏览器默认蓝（可见性差，UI 铁律：任何元素不裸用默认样式） */
+   不允许浏览器默认蓝（可见性差，任何元素不裸用默认样式） */
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
@@ -138,7 +138,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .check-row input { width: auto; margin-top: 4px; }
 .check-row label { margin: 0; }
 
-/* ---- 勾选框主题化（禁用浏览器原生 UI，UI 铁律） ---- */
+/* ---- 勾选框主题化（禁用浏览器原生 UI） ---- */
 input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
@@ -594,7 +594,7 @@ input[type="checkbox"]:checked::after {
 }
 .doc-toggle svg { width: 11px; height: 11px; flex: none; transition: transform .18s ease; }
 .doc-toggle.open svg { transform: rotate(180deg); }
-/* 折叠标题恒定行动橙（2026-12-02 方案一定稿）：展开态不变灰——
+/* 折叠标题恒定行动橙（2026-12-02 方案一定稿）：展开态不变灰，
    开关需持续可点（收起动作），状态由箭头转向+内容显隐表达，颜色不变保证可见性 */
 .doc-body { display: none; }
 .doc-body.open { display: block; }
@@ -664,7 +664,7 @@ input[type="checkbox"]:checked::after {
   .brand { flex: none; }
   .brand-name { display: none; }
   /* 关键：导航横排可收缩滚动，否则内容宽把「退出登录」顶出屏幕（beta.15 真机截图问题）；
-     flex-direction:row 必须保留——基础样式是竖排，丢了会堆成大方块（beta.16 翻车） */
+     flex-direction:row 必须保留，基础样式是竖排，丢了会堆成大方块（beta.16 翻车） */
   .app-nav { flex-direction: row; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: center; }
   .app-nav::-webkit-scrollbar { display: none; }
   .nav-btn { white-space: nowrap; padding: 7px 9px; font-size: 14px; }
@@ -684,7 +684,7 @@ input[type="checkbox"]:checked::after {
   /* 路由卡例外：右列保持贴右（开关/按钮纵排），不整行铺开 */
   .route-card .ops { width: auto; }
   .route-date { margin-left: 0; }
-  /* 表单弹窗手机端 C 案（2026-12-02 定稿小样）：居中卡形态 + 下锚折中——
+  /* 表单弹窗手机端 C 案（2026-12-02 定稿小样）：居中卡形态 + 下锚折中，
      四向留边、16px 圆角、矮卡偏下（底距 22px 落拇指区）、高卡撑到 92% 内滚；
      .modal 自身做滚动容器，标题栏 sticky 钉顶 / 操作栏 sticky 钉底，
      滚动内容从栏下穿过时被实色档玻璃（.82+blur8 定稿参数）糊化，无硬分割线；

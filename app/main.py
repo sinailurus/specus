@@ -151,7 +151,7 @@ def auth_password_put(request: Request, body: dict):
     """面板内修改登录密码：哈希落库并递增会话纪元。
 
     纪元 +1 后所有旧令牌验签失效；响应用新纪元给当前设备签发新 Cookie，无缝续登。
-    注意：不得轮换 secret.key——凭据加密与其同源，轮换会导致已存凭据永久解不开。
+    注意：不得轮换 secret.key：凭据加密与其同源，轮换会导致已存凭据永久解不开。
     """
     require_auth(request)
     pw = body.get("password")
