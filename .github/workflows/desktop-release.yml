@@ -172,6 +172,9 @@ jobs:
           if ($r.StatusCode -ne 200) { Write-Output "::error::登录失败"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; exit 1 }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           Write-Output "桌面包冒烟通过（版本 $tag）"
+          $cfv = & "dist-assets\bin\cloudflared.exe" --version
+          if (-not ($cfv -match "cloudflared")) { Write-Output "::error::随包 cloudflared 异常：$cfv"; exit 1 }
+          Write-Output "随包连接器：$cfv"
 
       - name: 桌面包冒烟：启动并探测健康接口（macOS）
         if: runner.os == 'macOS'
@@ -193,6 +196,9 @@ jobs:
           curl -sf -X POST "http://127.0.0.1:8913/api/login" -H "Content-Type: application/json" -d '{"password":"smoketest123"}' > /dev/null || { echo "::error::登录失败"; kill $pid 2>/dev/null || true; exit 1; }
           kill $pid 2>/dev/null || true
           echo "桌面包冒烟通过（版本 ${GITHUB_REF_NAME#v}）"
+          chmod +x "dist-assets/bin/cloudflared"
+          cfv=$("dist-assets/bin/cloudflared" --version)
+          case "$cfv" in *cloudflared*) echo "随包连接器：$cfv";; *) echo "::error::随包 cloudflared 异常：$cfv"; exit 1;; esac
 
       - name: 组装发行包（Specus + bin + ini 模板 + 使用说明）
         id: zip

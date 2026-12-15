@@ -108,6 +108,33 @@ def test_cloudflared():
     check("ingress 含两条路由", "a.example.com" in cfg and "b.example.com" in cfg)
     check("noTLSVerify 注入", "noTLSVerify: true" in cfg)
     check("catch-all 收尾", cfg.rstrip().endswith("service: http_status:404"))
+    check("凭据路径为真实落盘路径",
+          cloudflared.CRED_FILE.replace("\\", "/") in cfg, cfg.splitlines()[1])
+
+    # 桌面包随包二进制解析：frozen 时优先 exe 旁 bin/cloudflared
+    import sys as _sys
+    tmp_bin = os.path.join(os.environ["DATA_DIR"], "frozen-test")
+    fake = os.path.join(tmp_bin, "bin", "cloudflared")
+    os.makedirs(os.path.dirname(fake), exist_ok=True)
+    with open(fake, "w") as f:
+        f.write("#!/bin/sh\n")
+    os.chmod(fake, 0o644)   # 模拟 zip 解压丢执行位
+    old_frozen = getattr(_sys, "frozen", None)
+    _sys.frozen = True
+    old_exec = _sys.executable
+    _sys.executable = os.path.join(tmp_bin, "Specus")
+    try:
+        resolved = cloudflared._resolve_cloudflared()
+        check("frozen 解析随包 bin", resolved == fake, resolved)
+        check("执行位已自动补", os.access(fake, os.X_OK))
+    finally:
+        if old_frozen is None:
+            del _sys.frozen
+        else:
+            _sys.frozen = old_frozen
+        _sys.executable = old_exec
+    os.environ.pop("CLOUDFLARED_BIN", None)
+    check("非 frozen 回落 PATH", cloudflared._resolve_cloudflared() == "cloudflared")
 
     # 用 python 充当假 cloudflared 验证 spawn/日志/停止/守护
     fake_bin = os.path.join(os.environ["DATA_DIR"], "fakecf")

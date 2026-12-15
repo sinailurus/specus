@@ -14,13 +14,39 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import threading
 import time
 from collections import deque
 
 from .db import DATA_DIR
 
-CLOUDFLARED_BIN = os.environ.get("CLOUDFLARED_BIN", "cloudflared")
+
+def _resolve_cloudflared() -> str:
+    """连接器二进制解析优先级：环境变量 > 桌面包随包 bin/ > PATH。
+
+    发行 zip 把官方 cloudflared 放在可执行文件旁的 bin/ 目录（见使用说明），
+    桌面（PyInstaller frozen）场景默认自动使用，免装依赖；zip 解压在
+    mac/Linux 上会丢执行位，首次使用时自动补。容器/源码部署走原逻辑不变。
+    """
+    env = os.environ.get("CLOUDFLARED_BIN", "")
+    if env:
+        return env
+    if getattr(sys, "frozen", False):
+        name = "cloudflared.exe" if os.name == "nt" else "cloudflared"
+        bundled = os.path.join(os.path.dirname(sys.executable), "bin", name)
+        if os.path.exists(bundled):
+            if os.name != "nt":
+                try:
+                    if not os.access(bundled, os.X_OK):
+                        os.chmod(bundled, 0o755)
+                except OSError:
+                    pass
+            return bundled
+    return "cloudflared"
+
+
+CLOUDFLARED_BIN = _resolve_cloudflared()
 INGRESS_FILE = os.path.join(DATA_DIR, "ingress.yaml")
 CRED_FILE = os.path.join(DATA_DIR, "tunnel-credentials.json")
 LOG_MAX_LINES = 500
@@ -90,10 +116,13 @@ def _ingress_config(tunnel_id: str, routes: list[dict], protocol: str,
 
     routes: [{"hostname": str, "service": str, "no_tls_verify": bool}]
     末条 catch-all 返回 404（cloudflared 要求）。
+    凭据文件路径用本应用真实落盘路径（正斜杠写法容器/桌面通用，
+    硬编码 /data 在桌面包上会让 cloudflared 读不到凭据）。
     """
+    cred_yaml = CRED_FILE.replace("\\", "/")
     lines = [
         f"tunnel: {tunnel_id}",
-        "credentials-file: /data/tunnel-credentials.json",
+        f"credentials-file: {cred_yaml}",
         f"protocol: {protocol}",
         f"edge-ip-version: {edge_ip_version}",
         "ingress:",
